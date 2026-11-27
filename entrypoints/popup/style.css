@@ -1,0 +1,144 @@
+:root {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  color: #263e38;
+  background: #faf8f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 340px;
+  margin: 0;
+}
+
+main {
+  padding: 26px 22px 22px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 16px;
+  background: #dfece0;
+  font-family: Georgia, serif;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.eyebrow {
+  margin: 0 0 3px;
+  color: #66746b;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: 25px;
+  letter-spacing: -0.04em;
+}
+
+.intro {
+  margin: 22px 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.settings {
+  padding: 16px;
+  border: 1px solid #dde3d8;
+  border-radius: 16px;
+  background: #fffefb;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+strong {
+  font-size: 14px;
+}
+
+.hint {
+  display: block;
+  margin-top: 5px;
+  color: #66746b;
+  font-size: 11px;
+}
+
+input[role='switch'] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 42px;
+  height: 25px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid #87938a;
+  border-radius: 99px;
+  background: #e7eae3;
+  cursor: pointer;
+}
+
+input[role='switch']::before {
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0002;
+  content: '';
+}
+
+input[role='switch']:checked {
+  border-color: #27665c;
+  background: #27665c;
+}
+
+input[role='switch']:checked::before {
+  transform: translateX(17px);
+}
+
+input[role='switch']:focus-visible {
+  outline: 3px solid #b06c40;
+  outline-offset: 3px;
+}
+
+input[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.status {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #e9ece4;
+  color: #52685b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.note {
+  margin: 18px 4px 0;
+  color: #66746b;
+  font-size: 11px;
+  line-height: 1.6;
+}
