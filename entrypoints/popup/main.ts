@@ -10,7 +10,7 @@ function render(isEnabled: boolean) {
   savedValue = isEnabled;
   toggle.checked = isEnabled;
   status.textContent = isEnabled
-    ? 'Enabled. Image replacement is coming next.'
+    ? 'Enabled. Mock-flagged thumbnails are shown as cats.'
     : 'Paused. Your preference is saved.';
 }
 

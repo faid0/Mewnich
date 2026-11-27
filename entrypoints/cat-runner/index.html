@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mewnich Cat Runner</title>
+  </head>
+  <body>
+    <div class="game-shell">
+      <canvas
+        id="runner-canvas"
+        width="440"
+        height="196"
+        aria-label="Mewnich Cat Runner game: jump over Munich landmarks"
+        tabindex="0"
+      ></canvas>
+      <div class="controls-bar">
+        <span class="hint">
+          <kbd>Space</kbd> / <kbd>↑</kbd> Jump &nbsp;·&nbsp; <kbd>↓</kbd> Duck
+        </span>
+        <button
+          id="sound-toggle"
+          type="button"
+          class="sound-btn"
+          aria-pressed="false"
+          title="Toggle retro sound effects"
+        >
+          Sound: Off
+        </button>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

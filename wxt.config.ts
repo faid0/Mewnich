@@ -25,6 +25,12 @@ export default defineConfig({
     description:
       'A calmer way to browse, with cute cats and uplifting news from Munich.',
     permissions: ['storage'],
+    web_accessible_resources: [
+      {
+        resources: ['cat-runner.html'],
+        matches: ['http://*/*', 'https://*/*'],
+      },
+    ],
     action: {
       default_title: 'Mewnich',
     },

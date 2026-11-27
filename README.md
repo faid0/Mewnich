@@ -51,27 +51,44 @@ Builds and zip archives are written to `.output/`, which is ignored by Git. Stor
 ```text
 entrypoints/
   background.ts     Toolbar badge; future background tasks and API calls
-  content.ts        Runs inside web pages; future image replacement
+  cat-runner/       Unlisted iframe game: cat jumping over Munich landmarks
+  content.ts        Replaces mock-flagged images with a cat and mounts the runner iframe
   popup/            Toolbar popup with a saved on/off switch
+examples/
+  mock-news.html    Mock news page with pre-flagged isBadNews boolean examples
+scripts/
+  serve-mock.mjs    Local HTTP server (`npm run mock`) for testing the mock page
 utils/
+  badNewsFilter.ts  Boolean flag helpers and mock filter results
   settings.ts       Typed local settings shared by all three contexts
 wxt.config.ts       Extension metadata, permissions, browser configuration
 ```
 
 WXT generates `manifest.json` from the configuration and entrypoints. For Firefox, it generates a background script instead of Chrome's service worker.
 
+## Testing the mock example
+
+Start the extension (`npm run dev` or `npm run dev:firefox`), then in another terminal run:
+
+```sh
+npm run mock
+```
+
+Open `http://127.0.0.1:4173` in the development browser. Cards where `isBadNews` is `true` already have `data-mewnich-bad-news="true"` set, so Mewnich replaces their thumbnails with the cat illustration. Cards with `isBadNews: false` keep their original thumbnails, and you can toggle each card's boolean flag live or pause Mewnich from the popup to restore original images.
+
 ## Current behavior
 
-The popup saves the enabled state on this device. The background script displays an ON/OFF badge. The content script reads the same setting and listens for changes, logging its state in the page console during development. **Images and page contents are not modified yet.**
+The popup saves the enabled state on this device. The background script displays an ON/OFF badge. When enabled, the content script replaces images marked with `data-mewnich-bad-news="true"` with a local cat illustration. It observes newly added images and flag changes, and restores original `src`/`srcset` attributes when paused.
 
-The only API permission is `storage`. The content script matches HTTP/HTTPS pages so the later replacement feature can operate on websites; browser site-access settings still apply. There are no network requests, analytics, credentials, or backend services in this starter. The Firefox manifest declares no data collection; revisit this if a future feature transmits data.
+The attribute is a mock detection signal for integration with the in-progress detector. For example, adding `data-mewnich-bad-news="true"` to an `<img>` in the page marks it for replacement. No bad-news detection is implemented yet.
+
+The only API permission is `storage`. The cat illustration is embedded in the content script, so there are no image network requests. The content script matches HTTP/HTTPS pages; browser site-access settings still apply. There are no analytics, credentials, or backend services. The Firefox manifest declares no data collection; revisit this if a future feature transmits data.
 
 ## Next stage
 
-- Decide which images should be replaced and where cat images come from.
-- Add image discovery and replacement in `entrypoints/content.ts`.
-- Handle lazy-loaded images, `srcset`, and dynamically inserted content.
-- Add a website allowlist or exclusions and restore images when paused.
+- Connect the bad-news detector to the `data-mewnich-bad-news` mock signal.
+- Replace the mock cat illustration with the final cat image source if desired.
+- Consider website allowlists or exclusions.
 - Add final extension icons before store distribution.
 
 If an external AI or news API needs a secret, keep that secret on a backend; extension bundles are readable by users.

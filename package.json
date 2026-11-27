@@ -17,6 +17,7 @@
     "check": "wxt prepare && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "mock": "node scripts/serve-mock.mjs",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {

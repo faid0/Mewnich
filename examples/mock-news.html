@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mewnich — Mock Bad News Filter Demo</title>
+    <style>
+      :root {
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        color: #263e38;
+        background: #faf8f2;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 32px 20px 56px;
+      }
+
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid #dde3d8;
+      }
+
+      .eyebrow {
+        margin: 0 0 4px;
+        color: #66746b;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: -0.03em;
+      }
+
+      .subtitle {
+        margin: 8px 0 0;
+        color: #52685b;
+        font-size: 15px;
+        line-height: 1.5;
+        max-width: 62ch;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        border: 1px solid #c9d2c4;
+        border-radius: 10px;
+        background: #fffefb;
+        color: #263e38;
+        padding: 9px 14px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button:hover {
+        border-color: #27665c;
+        background: #f1f6f0;
+      }
+
+      button.primary {
+        border-color: #27665c;
+        background: #27665c;
+        color: #fff;
+      }
+
+      button.primary:hover {
+        background: #1f534b;
+      }
+
+      .notice {
+        margin-bottom: 22px;
+        padding: 14px 16px;
+        border: 1px solid #dde3d8;
+        border-radius: 14px;
+        background: #fffefb;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .notice code {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: #eef2ea;
+        font-size: 12px;
+      }
+
+      .notice.warning {
+        border-color: #d6a97a;
+        background: #fdf6ec;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 20px;
+      }
+
+      .card {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid #dde3d8;
+        border-radius: 16px;
+        background: #fffefb;
+      }
+
+      .thumb {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+        background: #e7eae3;
+      }
+
+      .card-body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        padding: 16px;
+        gap: 10px;
+      }
+
+      .meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: #66746b;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 99px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .badge.bad {
+        background: #fae3df;
+        color: #8f3023;
+      }
+
+      .badge.good {
+        background: #dfece0;
+        color: #21574e;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.35;
+      }
+
+      .summary {
+        margin: 0;
+        color: #52685b;
+        font-size: 13px;
+        line-height: 1.5;
+        flex: 1;
+      }
+
+      .card-actions {
+        padding-top: 8px;
+        border-top: 1px solid #eef1ea;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .attr-note {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        color: #66746b;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div>
+          <p class="eyebrow">Mewnich Mock Integration</p>
+          <h1>Bad-News Filter Mock Example</h1>
+          <p class="subtitle">
+            Each card below represents output from the bad-news filter with an
+            <code>isBadNews</code> boolean already set. When Mewnich is enabled,
+            images flagged with <code>isBadNews: true</code> are swapped into a
+            cat picture.
+          </p>
+        </div>
+        <div class="toolbar">
+          <button id="flag-all" type="button">Flag all (true)</button>
+          <button id="reset-mock" class="primary" type="button">
+            Reset mock flags
+          </button>
+        </div>
+      </header>
+
+      <div id="protocol-notice" class="notice" hidden></div>
+
+      <div class="notice">
+        <strong>How it works:</strong> The mock filter sets
+        <code>data-mewnich-bad-news="true"</code> when
+        <code>isBadNews === true</code>, and
+        <code>data-mewnich-bad-news="false"</code> when
+        <code>isBadNews === false</code>. When at least one image is flagged,
+        Mewnich swaps the thumbnail for a cat picture and opens an extra
+        <strong>Munich Cat Runner</strong> iframe where a cat jumps over Munich
+        landmarks. Toggle Mewnich ON/OFF from the extension popup or flip any
+        card's boolean below to see live updates.
+      </div>
+
+      <main id="feed" class="grid"></main>
+    </div>
+
+    <script>
+      const BAD_NEWS_ATTRIBUTE = 'data-mewnich-bad-news';
+
+      function makeSvgThumbnail(bg, accent, label) {
+        const svg = `
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+            <rect width="640" height="400" fill="${bg}" />
+            <circle cx="510" cy="95" r="46" fill="${accent}" opacity="0.35" />
+            <path d="M0 310 L170 190 L310 275 L460 155 L640 285 L640 400 L0 400 Z" fill="${accent}" opacity="0.5" />
+            <rect x="44" y="42" width="240" height="42" rx="10" fill="#ffffff" opacity="0.88" />
+            <text x="64" y="69" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#1f2933">${label}</text>
+          </svg>
+        `;
+        return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+      }
+
+      const initialMockNews = [
+        {
+          id: 'storm-disruption',
+          source: 'Daily Wire',
+          headline: 'Severe Storm Triggers Transit Delays Across Region',
+          summary:
+            'Pre-flagged by the mock bad-news filter (isBadNews: true). Mewnich replaces this thumbnail with a cat picture.',
+          isBadNews: true,
+          originalSrc: makeSvgThumbnail('#d9e2ec', '#486581', 'STORM PHOTO'),
+        },
+        {
+          id: 'market-slump',
+          source: 'Global Finance',
+          headline: 'Market Sell-Off Deepens Amid Rising Supply Costs',
+          summary:
+            'Pre-flagged by the mock bad-news filter (isBadNews: true). Mewnich replaces this thumbnail with a cat picture.',
+          isBadNews: true,
+          originalSrc: makeSvgThumbnail('#f2d8d5', '#a63a2b', 'MARKET DROP'),
+        },
+        {
+          id: 'park-bloom',
+          source: 'Munich Sun',
+          headline: 'Spring Wildflowers Return Early to English Garden',
+          summary:
+            'Not flagged as bad news (isBadNews: false). The original sunny illustration remains visible.',
+          isBadNews: false,
+          originalSrc: makeSvgThumbnail('#e6f4ea', '#3b8c66', 'MUNICH PARK'),
+        },
+        {
+          id: 'power-outage',
+          source: 'Metro Alert',
+          headline: 'Downtown Grid Strain Causes Evening Blackouts',
+          summary:
+            'Pre-flagged by the mock bad-news filter (isBadNews: true). Mewnich replaces this thumbnail with a cat picture.',
+          isBadNews: true,
+          originalSrc: makeSvgThumbnail('#d8dde6', '#334e68', 'OUTAGE PHOTO'),
+        },
+      ];
+
+      let articles = initialMockNews.map((item) => ({ ...item }));
+      const feed = document.getElementById('feed');
+      const protocolNotice = document.getElementById('protocol-notice');
+
+      if (window.location.protocol === 'file:') {
+        protocolNotice.hidden = false;
+        protocolNotice.classList.add('warning');
+        protocolNotice.innerHTML =
+          '<strong>Heads up:</strong> You opened this file over <code>file://</code>, where browser extensions do not inject content scripts by default. Run <code>npm run mock</code> and open <code>http://127.0.0.1:4173</code> to see Mewnich replace flagged images automatically.';
+      }
+
+      function renderFeed() {
+        feed.replaceChildren();
+
+        for (const article of articles) {
+          const card = document.createElement('article');
+          card.className = 'card';
+
+          const img = document.createElement('img');
+          img.className = 'thumb';
+          img.src = article.originalSrc;
+          img.alt = article.headline;
+          img.setAttribute(BAD_NEWS_ATTRIBUTE, String(article.isBadNews));
+
+          const body = document.createElement('div');
+          body.className = 'card-body';
+
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+
+          const source = document.createElement('span');
+          source.textContent = article.source;
+
+          const badge = document.createElement('span');
+          badge.className = `badge ${article.isBadNews ? 'bad' : 'good'}`;
+          badge.textContent = `isBadNews: ${article.isBadNews}`;
+
+          meta.append(source, badge);
+
+          const title = document.createElement('h2');
+          title.textContent = article.headline;
+
+          const summary = document.createElement('p');
+          summary.className = 'summary';
+          summary.textContent = article.summary;
+
+          const actions = document.createElement('div');
+          actions.className = 'card-actions';
+
+          const attrNote = document.createElement('span');
+          attrNote.className = 'attr-note';
+          attrNote.textContent = `${BAD_NEWS_ATTRIBUTE}="${article.isBadNews}"`;
+
+          const toggleButton = document.createElement('button');
+          toggleButton.type = 'button';
+          toggleButton.textContent = article.isBadNews
+            ? 'Mark safe (false)'
+            : 'Flag bad news (true)';
+
+          toggleButton.addEventListener('click', () => {
+            article.isBadNews = !article.isBadNews;
+            img.setAttribute(BAD_NEWS_ATTRIBUTE, String(article.isBadNews));
+            badge.className = `badge ${article.isBadNews ? 'bad' : 'good'}`;
+            badge.textContent = `isBadNews: ${article.isBadNews}`;
+            attrNote.textContent = `${BAD_NEWS_ATTRIBUTE}="${article.isBadNews}"`;
+            toggleButton.textContent = article.isBadNews
+              ? 'Mark safe (false)'
+              : 'Flag bad news (true)';
+          });
+
+          actions.append(attrNote, toggleButton);
+          body.append(meta, title, summary, actions);
+          card.append(img, body);
+          feed.append(card);
+        }
+      }
+
+      document.getElementById('flag-all').addEventListener('click', () => {
+        articles = articles.map((item) => ({ ...item, isBadNews: true }));
+        renderFeed();
+      });
+
+      document.getElementById('reset-mock').addEventListener('click', () => {
+        articles = initialMockNews.map((item) => ({ ...item }));
+        renderFeed();
+      });
+
+      renderFeed();
+    </script>
+  </body>
+</html>
