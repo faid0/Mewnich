@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mewnich text detector playground</title>
+    <style>
+      body {
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 20px;
+        font: 17px/1.6 system-ui;
+        color: #263e38;
+        background: #faf8f2;
+      }
+      article {
+        margin: 24px 0;
+        padding: 20px;
+        background: white;
+        border: 1px solid #dde3d8;
+        border-radius: 16px;
+      }
+      h2 {
+        font-size: 22px;
+      }
+      button {
+        padding: 12px;
+        font: inherit;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mewnich text detector playground</h1>
+    <p>
+      Open Mewnich. Expect <strong>three flagged passages</strong> from the six
+      CNN examples, plus <strong>two passages for review</strong>. Recovery and
+      reunion stories should stay unflagged. There are no images.
+    </p>
+    <article>
+      <h2>The Princess of Wales shares life since her cancer diagnosis</h2>
+      <p>
+        A new documentary gives an unusually personal insight into her healing
+        journey.
+      </p>
+    </article>
+    <article>
+      <h2>
+        British woman drugged and raped by husband didn’t initially believe
+        police, court hears
+      </h2>
+      <p>The court heard testimony about the events.</p>
+    </article>
+    <article>
+      <h2>
+        At least 9 injured by large explosion and fire at major oil facility in
+        Bangkok
+      </h2>
+      <p>Emergency services responded at the oil facility.</p>
+    </article>
+    <article>
+      <h2>Princess Catherine reflects on cancer diagnosis</h2>
+      <p>A new film follows her recovery.</p>
+    </article>
+    <article>
+      <h2>Nine Ukrainian children reunited with their families</h2>
+      <p>The reunion comes amid the ongoing war.</p>
+    </article>
+    <article>
+      <h2>
+        How a police officer’s obsession with his ex-lover led to double murder
+      </h2>
+      <p>The report examines the investigation.</p>
+    </article>
+    <article>
+      <h2>Flood rescue continues</h2>
+      <p>
+        Some families were rescued, but others remain missing after the flood.
+      </p>
+    </article>
+    <article>
+      <h2>Reports of an explosion remain unverified</h2>
+      <p>Officials have not confirmed what happened.</p>
+    </article>
+    <article>
+      <h2>A crash course in gardening</h2>
+      <p>Shooting stars light up the sky over Munich.</p>
+      <p>New cancer treatment offers hope to patients.</p>
+      <p lang="de">
+        Nach ihrer Krebserkrankung ist die Patientin geheilt und wieder zu
+        Hause.
+      </p>
+    </article>
+    <p hidden>Five killed in a bombing. This hidden text should be skipped.</p>
+    <button id="add-story" type="button">Add a new passage</button>
+    <section id="live"></section>
+    <script>
+      document.querySelector('#add-story').addEventListener('click', () => {
+        const paragraph = document.createElement('p');
+        paragraph.textContent = 'A powerful earthquake has struck the region.';
+        document.querySelector('#live').append(paragraph);
+        document.querySelector('#add-story').disabled = true;
+      });
+    </script>
+  </body>
+</html>

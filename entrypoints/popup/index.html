@@ -28,7 +28,52 @@
         <p id="status" class="status" role="status">Loading settings…</p>
       </section>
 
-      <p class="note">Cute cats and uplifting Munich news are coming soon.</p>
+      <section class="detection" aria-labelledby="detection-heading">
+        <div class="section-heading">
+          <h2 id="detection-heading">On this page</h2>
+          <button id="rescan" type="button" disabled>Rescan</button>
+        </div>
+        <p id="detection-summary" class="summary" role="status">
+          Connecting to this page…
+        </p>
+        <button
+          id="highlight"
+          class="highlight"
+          type="button"
+          aria-pressed="false"
+          disabled
+        >
+          Highlight passages
+        </button>
+        <ol
+          id="results"
+          class="results"
+          aria-label="Potentially distressing passages"
+          hidden
+        ></ol>
+        <p id="result-limit" class="hint" hidden>
+          Showing the first 20 matches.
+        </p>
+        <details id="review-section" class="review-section" hidden>
+          <summary id="review-summary">Mixed or uncertain passages</summary>
+          <p class="hint">
+            Kept separate for review. Only flagged passages are highlighted.
+          </p>
+          <ol
+            id="reviews"
+            class="results reviews"
+            aria-label="Mixed or uncertain passages"
+          ></ol>
+          <p id="review-limit" class="hint" hidden>
+            Showing the first 10 passages for review.
+          </p>
+        </details>
+      </section>
+
+      <p class="note">
+        English/German context rules. Runs locally. May miss or misunderstand
+        text.
+      </p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>
