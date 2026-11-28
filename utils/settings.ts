@@ -30,3 +30,7 @@ export const goodNewsCache = storage.defineItem<GoodNewsPayload | null>(
   'local:goodNewsCache',
   { fallback: null },
 );
+export const goodNewsCursor = storage.defineItem<number>(
+  'local:goodNewsCursor',
+  { fallback: 0 },
+);

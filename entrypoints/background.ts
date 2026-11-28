@@ -5,12 +5,19 @@ import {
   detectorMode,
   showGoodNews,
   goodNewsCache,
+  goodNewsCursor,
 } from '../utils/settings';
 import {
-  GOOD_NEWS_FEEDS,
+  BAYERN_FEEDS,
+  DAILY_GOOD_NEWS_LIMIT,
+  MUNICH_FEEDS,
+  getLocalDayKey,
+  isDailyCacheFresh,
   isGoodNewsPayload,
   parseFeedXml,
   selectGoodNews,
+  type CandidateArticle,
+  type FeedSource,
   type GoodNewsPayload,
 } from '../utils/good-news';
 import { isModelMessage } from '../shared/model-messages';
@@ -32,6 +39,25 @@ export default defineBackground(() => {
     if (!value) cancelNews();
   });
 
+  async function pickDailyArticle(
+    payload: GoodNewsPayload,
+    resetCursor: boolean,
+  ): Promise<GoodNewsPayload> {
+    if (!payload.stories.length) return payload;
+    const rawCursor = resetCursor ? 0 : await goodNewsCursor.getValue();
+    const index =
+      Number.isInteger(rawCursor) && rawCursor >= 0
+        ? rawCursor % payload.stories.length
+        : 0;
+    const nextCursor = (index + 1) % payload.stories.length;
+    await goodNewsCursor
+      .setValue(nextCursor)
+      .catch((error: unknown) =>
+        console.warn('[Mewnich] Could not save good-news cursor.', error),
+      );
+    return { ...payload, startIndex: index };
+  }
+
   async function getGoodNews(forceRefresh: boolean): Promise<GoodNewsPayload> {
     const generation = newsGeneration;
     const [active, showNews, saved] = await Promise.all([
@@ -42,20 +68,16 @@ export default defineBackground(() => {
     if (!active || !showNews || generation !== newsGeneration)
       throw new Error('Good news is paused.');
     const cached = isGoodNewsPayload(saved) ? saved : undefined;
-    const age = cached ? Date.now() - cached.fetchedAt : Infinity;
-    if (
-      !forceRefresh &&
-      cached?.stories.length &&
-      age >= 0 &&
-      age < 15 * 60_000
-    )
-      return cached;
+    if (!forceRefresh && isDailyCacheFresh(cached))
+      return pickDailyArticle(cached, false);
     if (newsRequest) return newsRequest;
     const controller = new AbortController();
     newsAbort = controller;
-    const request = (async () => {
+    async function fetchFeedsGroup(
+      feedsGroup: readonly FeedSource[],
+    ): Promise<CandidateArticle[]> {
       const feeds = await Promise.allSettled(
-        GOOD_NEWS_FEEDS.map(async (feed) => {
+        feedsGroup.map(async (feed) => {
           const response = await fetch(feed.url, {
             signal: AbortSignal.any([
               controller.signal,
@@ -82,25 +104,47 @@ export default defineBackground(() => {
           } finally {
             await reader.cancel();
           }
-          return parseFeedXml(xml, feed.name);
+          return parseFeedXml(xml, feed.name, {
+            region: feed.region,
+            language: feed.language,
+            requireRegionalMention: feed.requireRegionalMention,
+          });
         }),
       );
-      if (generation !== newsGeneration)
-        throw new Error('Good news is paused.');
-      const candidates = feeds.flatMap((feed) =>
+      return feeds.flatMap((feed) =>
         feed.status === 'fulfilled' ? feed.value : [],
       );
-      const selected = selectGoodNews(candidates);
+    }
+
+    const request = (async () => {
+      // Look for good news within Munich first; only expand to Bayern if needed.
+      const munichCandidates = await fetchFeedsGroup(MUNICH_FEEDS);
+      if (generation !== newsGeneration)
+        throw new Error('Good news is paused.');
+      let selected = selectGoodNews(munichCandidates, DAILY_GOOD_NEWS_LIMIT);
+      if (selected.stories.length < DAILY_GOOD_NEWS_LIMIT) {
+        const bayernCandidates = await fetchFeedsGroup(BAYERN_FEEDS);
+        if (generation !== newsGeneration)
+          throw new Error('Good news is paused.');
+        selected = selectGoodNews(
+          [...munichCandidates, ...bayernCandidates],
+          DAILY_GOOD_NEWS_LIMIT,
+        );
+      }
       if (!selected.stories.length && cached?.stories.length)
-        return { ...cached, stale: true };
-      const payload = { ...selected, fetchedAt: Date.now() };
+        return pickDailyArticle({ ...cached, stale: true }, false);
+      const payload: GoodNewsPayload = {
+        ...selected,
+        fetchedAt: Date.now(),
+        dayKey: getLocalDayKey(),
+      };
       if (payload.stories.length)
         await goodNewsCache
           .setValue(payload)
           .catch((error: unknown) =>
             console.warn('[Mewnich] Could not cache good news.', error),
           );
-      return payload;
+      return pickDailyArticle(payload, true);
     })();
     newsRequest = request;
     try {

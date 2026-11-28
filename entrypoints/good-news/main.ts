@@ -139,7 +139,12 @@ function renderCurrentStory() {
 function applyPayload(payload: GoodNewsPayload) {
   stories = payload.stories;
   stale = payload.stale === true;
-  currentIndex = 0;
+  currentIndex =
+    typeof payload.startIndex === 'number' &&
+    payload.startIndex >= 0 &&
+    payload.startIndex < stories.length
+      ? payload.startIndex
+      : 0;
   storyWasShown = false;
   linkEl.removeAttribute('href');
   readMoreEl.hidden = !stories.length;

@@ -1040,7 +1040,7 @@ test('replacement photos cycle through a shuffled collection and stay stable acr
   const document = page(
     t,
     Array.from(
-      { length: 13 },
+      { length: photos.length * 2 + 1 },
       (_, index) =>
         `<article><img src="original-${index}.jpg"><h2>A fatal crash.</h2></article>`,
     ).join(''),
@@ -1060,7 +1060,7 @@ test('replacement photos cycle through a shuffled collection and stay stable acr
     photos.length,
   );
   assert.notEqual(initial[photos.length - 1], initial[photos.length]);
-  assert.equal(replacement.count, 13);
+  assert.equal(replacement.count, photos.length * 2 + 1);
   replacement.setMatches(matches);
   assert.deepEqual(sources(), initial);
   replacement.setMatches([]);

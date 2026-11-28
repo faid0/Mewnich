@@ -45,12 +45,21 @@ try {
     const originalFetch = globalThis.fetch;
     globalThis.__mewnichFeedRequests = [];
     globalThis.__mewnichFeedsOffline = false;
+    globalThis.__mewnichDailyPool = false;
+    const munichFeeds = new Set([
+      'https://rss.sueddeutsche.de/rss/Muenchen',
+      'https://www.abendzeitung-muenchen.de/storage/rss/rss/muenchen-news-abendzeitung.xml',
+      'https://www.tz.de/muenchen/rssfeed.rdf',
+      'https://www.merkur.de/lokales/muenchen/rssfeed.rdf',
+    ]);
+    const bayernFeeds = new Set([
+      'https://www.merkur.de/bayern/rssfeed.rdf',
+      'https://www.tz.de/bayern/rssfeed.rdf',
+      'https://feeds.br24.de/rss/nachrichten',
+    ]);
     globalThis.fetch = async (input, options) => {
       const url = typeof input === 'string' ? input : input.url;
-      if (
-        url === 'https://www.goodnewsnetwork.org/feed/' ||
-        url === 'https://www.positive.news/feed/'
-      ) {
+      if (munichFeeds.has(url) || bayernFeeds.has(url)) {
         globalThis.__mewnichFeedRequests.push({
           url,
           credentials: options?.credentials,
@@ -59,14 +68,27 @@ try {
         });
         if (globalThis.__mewnichFeedsOffline)
           throw new Error('Test feed offline');
-        return new Response(
-          `<rss><channel>
-          <item><title>Community volunteers open a new garden</title><link>https://www.positive.news/test-garden/</link><description>Neighbours plant flowers together.</description></item>
-          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community</title><link>https://www.positive.news/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
-          <item><title>Three killed in a shooting near community garden</title><link>https://www.positive.news/test-harm/</link><description>Police investigate.</description></item>
-        </channel></rss>`,
-          { headers: { 'Content-Type': 'application/rss+xml' } },
-        );
+        if (globalThis.__mewnichDailyPool) {
+          const munich = munichFeeds.has(url);
+          const items = Array.from({ length: 6 }, (_, index) => {
+            const place = munich ? 'München' : 'Bayern';
+            const slug = `${munich ? 'munich' : 'bayern'}-${index}`;
+            return `<item><title>Neuer Naturpark in ${place} eröffnet: ${index}</title><link>https://www.merkur.de/${slug}</link><description>Familien feiern gemeinsam mit dem Ehrenamt.</description></item>`;
+          }).join('');
+          return new Response(`<rss><channel>${items}</channel></rss>`, {
+            headers: { 'Content-Type': 'application/rss+xml' },
+          });
+        }
+        const rss = munichFeeds.has(url)
+          ? `<rss><channel>
+          <item><title>Community volunteers open a new garden</title><link>https://www.abendzeitung-muenchen.de/test-garden/</link><description>Neighbours plant flowers together.</description></item>
+          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community</title><link>https://www.abendzeitung-muenchen.de/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
+          <item><title>Schwerer Unfall in München</title><link>https://www.abendzeitung-muenchen.de/test-harm/</link><description>Drei Menschen verletzt.</description></item>
+        </channel></rss>`
+          : '<rss><channel></channel></rss>';
+        return new Response(rss, {
+          headers: { 'Content-Type': 'application/rss+xml' },
+        });
       }
       return originalFetch(input, options);
     };
@@ -1202,6 +1224,67 @@ try {
   assert.equal((await getSnapshot()).replacedImages, 1);
   console.log(
     'Image controls passed: happy/sad cat toggles, mouse/keyboard switching without navigation, sticky/fixed overlay and clipping visibility, transparent media layers, persistent choices, stable loading, and responsive frames.',
+  );
+
+  // Use a standalone card so viewport returns cannot change the expected index.
+  await page.goto(`${origin}/photo.svg`);
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({ showGoodNews: true });
+    await chrome.storage.local.remove(['goodNewsCache', 'goodNewsCursor']);
+    globalThis.__mewnichDailyPool = true;
+    globalThis.__mewnichFeedRequests = [];
+  });
+  const requestNews = (forceRefresh = false) =>
+    popup.evaluate(
+      (forceRefresh) =>
+        chrome.runtime.sendMessage({
+          type: 'mewnich:get-good-news',
+          forceRefresh,
+        }),
+      forceRefresh,
+    );
+  const daily = await requestNews(true);
+  assert.equal(daily.stories.length, 10);
+  assert.equal(daily.startIndex, 0);
+  assert.deepEqual(
+    daily.stories.map((story) => story.region),
+    [...Array(6).fill('munich'), ...Array(4).fill('bayern')],
+  );
+  const dailyRequestCount = await worker.evaluate(
+    () => globalThis.__mewnichFeedRequests.length,
+  );
+  assert.equal(dailyRequestCount, 7);
+  const cachedDaily = await requestNews();
+  assert.equal(cachedDaily.fetchedAt, daily.fetchedAt);
+  assert.equal(cachedDaily.startIndex, 1);
+  const standalone = await context.newPage();
+  await standalone.goto(`chrome-extension://${extensionId}/good-news.html`);
+  await standalone
+    .locator('#story-source')
+    .filter({ hasText: '3/10' })
+    .waitFor();
+  await standalone.locator('#story-summary .story-word').first().waitFor();
+  await standalone.locator('#character').click();
+  assert.equal(await standalone.locator('.is-talking').count(), 0);
+  assert.equal(
+    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
+    dailyRequestCount,
+  );
+  await standalone.close();
+  await page.bringToFront();
+  await worker.evaluate(async () => {
+    const { goodNewsCache } = await chrome.storage.local.get('goodNewsCache');
+    await chrome.storage.local.set({
+      goodNewsCache: { ...goodNewsCache, dayKey: '2000-01-01' },
+    });
+  });
+  assert.equal((await requestNews()).startIndex, 0);
+  assert.equal(
+    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
+    dailyRequestCount + 7,
+  );
+  console.log(
+    'Daily news passed: 10 stories, Munich before Bayern, cached story rotation, widget animation from the saved index, and refresh after a date change.',
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);

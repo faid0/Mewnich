@@ -18,6 +18,16 @@ export const replacementImages = [
     objectPosition: '50% 0%',
   },
   {
+    path: '/replacements/cat-trachtenhut.jpg',
+    alt: 'A cheerful cat wearing a Bavarian Trachtenhut',
+    objectPosition: '50% 35%',
+  },
+  {
+    path: '/replacements/cat-buff.jpg',
+    alt: 'A buff orange cat sitting at a counter',
+    objectPosition: '50% 35%',
+  },
+  {
     path: '/replacements/isar.jpg',
     alt: 'The Isar river in Munich',
     objectPosition: '50% 70%',
