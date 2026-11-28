@@ -29,8 +29,9 @@ export interface GoodNewsStory extends CandidateArticle {
   matchedTopics: string[];
 }
 
-export const DAILY_GOOD_NEWS_LIMIT = 10;
+export const GOOD_NEWS_BATCH_SIZE = 10;
 export const DAILY_GOOD_NEWS_TTL_MS = 24 * 60 * 60_000;
+const historyKeyLimit = 2000;
 
 export interface GoodNewsPayload {
   stories: GoodNewsStory[];
@@ -39,6 +40,7 @@ export interface GoodNewsPayload {
   dayKey?: string;
   startIndex?: number;
   stale?: boolean;
+  unavailable?: boolean;
 }
 
 export const MUNICH_FEEDS: readonly FeedSource[] = [
@@ -397,30 +399,57 @@ function evaluatePositivity(article: CandidateArticle): {
   return { score, matchedTopics: Array.from(topics).slice(0, 3) };
 }
 
-/**
- * Filters out bad news and selects top uplifting stories, prioritizing Munich
- * stories first and filling any remaining slots from Bayern.
- */
+// Match stories across tracking links and headline casing/whitespace changes.
+export function goodNewsArticleKeys(
+  article: Pick<CandidateArticle, 'url' | 'title'>,
+): string[] {
+  const url = new URL(article.url);
+  url.hash = '';
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(?:utm_|fbclid$|gclid$|mc_cid$|mc_eid$)/iu.test(key))
+      url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  return [
+    `url:${url.href.replace(/\/$/u, '')}`,
+    `title:${article.title.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()}`,
+  ];
+}
+
+export function rememberGoodNews(
+  history: readonly string[],
+  articles: readonly CandidateArticle[],
+): string[] {
+  const keys = new Set(history);
+  for (const article of articles) {
+    for (const key of goodNewsArticleKeys(article)) {
+      keys.delete(key);
+      keys.add(key);
+    }
+  }
+  return [...keys].slice(-historyKeyLimit);
+}
+
+/** Select unseen uplifting stories, prioritizing Munich before Bayern. */
 export function selectGoodNews(
   candidates: readonly CandidateArticle[],
-  limit = DAILY_GOOD_NEWS_LIMIT,
+  limit = GOOD_NEWS_BATCH_SIZE,
+  excluded: ReadonlySet<string> = new Set(),
 ): { stories: GoodNewsStory[]; filteredOutCount: number } {
-  const seenTitles = new Set<string>();
+  const seen = new Set(excluded);
   const munichStories: GoodNewsStory[] = [];
   const bayernStories: GoodNewsStory[] = [];
   let filteredOutCount = 0;
 
   for (const candidate of candidates) {
-    const normalizedTitle = candidate.title.trim().toLowerCase();
-    if (!normalizedTitle || seenTitles.has(normalizedTitle)) continue;
-    seenTitles.add(normalizedTitle);
+    if (!candidate.title.trim() || !isArticleUrl(candidate.url)) continue;
+    const keys = goodNewsArticleKeys(candidate);
+    if (keys.some((key) => seen.has(key))) continue;
+    keys.forEach((key) => seen.add(key));
 
     const combinedText = `${candidate.title} ${candidate.summary}`;
     const language = detectArticleLanguage(candidate);
-    if (
-      assessText(combinedText, language).decision !== 'leave' ||
-      !isArticleUrl(candidate.url)
-    ) {
+    if (assessText(combinedText, language).decision !== 'leave') {
       filteredOutCount += 1;
       continue;
     }
@@ -496,8 +525,10 @@ export function isGoodNewsPayload(value: unknown): value is GoodNewsPayload {
         Number.isInteger(payload.startIndex) &&
         payload.startIndex >= 0)) &&
     (payload.stale === undefined || typeof payload.stale === 'boolean') &&
+    (payload.unavailable === undefined ||
+      typeof payload.unavailable === 'boolean') &&
     Array.isArray(payload.stories) &&
-    payload.stories.length <= DAILY_GOOD_NEWS_LIMIT &&
+    payload.stories.length <= GOOD_NEWS_BATCH_SIZE &&
     payload.stories.every((story: unknown) => {
       if (!story || typeof story !== 'object') return false;
       const item = story as Partial<GoodNewsStory>;

@@ -30,6 +30,7 @@ let storyWasShown = false;
 let stories: GoodNewsStory[] = [];
 let currentIndex = 0;
 let stale = false;
+let loading = false;
 
 function finishStory() {
   window.clearTimeout(revealTimer);
@@ -133,7 +134,7 @@ function renderCurrentStory() {
   linkEl.href = story.url;
   readMoreEl.href = story.url;
   storyWasShown = widgetVisible && !document.hidden;
-  nextBtn.disabled = stories.length <= 1;
+  nextBtn.disabled = false;
 }
 
 function applyPayload(payload: GoodNewsPayload) {
@@ -151,8 +152,12 @@ function applyPayload(payload: GoodNewsPayload) {
   if (!stories.length) {
     sourceEl.textContent = 'Good news with Homer';
     revealStory(
-      'Fresh stories are unavailable right now.',
-      'Try refreshing in a moment.',
+      payload.unavailable
+        ? 'Fresh stories are unavailable right now.'
+        : 'You’re all caught up.',
+      payload.unavailable
+        ? 'Check your connection and try refreshing.'
+        : 'No new stories right now. Try refreshing later.',
     );
     nextBtn.disabled = true;
     return;
@@ -161,7 +166,11 @@ function applyPayload(payload: GoodNewsPayload) {
 }
 
 async function loadGoodNews(forceRefresh = false) {
+  if (loading) return;
+  loading = true;
   refreshBtn.disabled = true;
+  nextBtn.disabled = true;
+  scene.setAttribute('aria-busy', 'true');
 
   try {
     const response: unknown = await browser.runtime.sendMessage({
@@ -176,20 +185,22 @@ async function loadGoodNews(forceRefresh = false) {
   } catch (error) {
     console.warn('[Mewnich] Good news is unavailable.', error);
   } finally {
+    loading = false;
     refreshBtn.disabled = false;
+    nextBtn.disabled = !stories.length;
+    scene.removeAttribute('aria-busy');
   }
 
   applyPayload({
     stories: [],
     fetchedAt: Date.now(),
     filteredOutCount: 0,
+    unavailable: true,
   });
 }
 
 function nextStory() {
-  if (!stories.length) return;
-  currentIndex = (currentIndex + 1) % stories.length;
-  renderCurrentStory();
+  if (stories.length) void loadGoodNews(false);
 }
 nextBtn.addEventListener('click', nextStory);
 

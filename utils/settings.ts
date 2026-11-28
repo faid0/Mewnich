@@ -34,3 +34,7 @@ export const goodNewsCursor = storage.defineItem<number>(
   'local:goodNewsCursor',
   { fallback: 0 },
 );
+export const goodNewsHistory = storage.defineItem<string[]>(
+  'local:goodNewsHistory',
+  { fallback: [] },
+);

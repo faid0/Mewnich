@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import { assessText } from '../utils/news-classifier.ts';
 import { evaluationCases } from '../evaluation/cases.ts';
 import {
-  DAILY_GOOD_NEWS_LIMIT,
+  GOOD_NEWS_BATCH_SIZE,
   getLocalDayKey,
   isDailyCacheFresh,
   parseFeedXml,
   selectGoodNews,
   isGoodNewsPayload,
+  goodNewsArticleKeys,
+  rememberGoodNews,
 } from '../utils/good-news.ts';
 
 const distressing = [
@@ -108,7 +110,7 @@ test('prioritizes Munich good news first and fills remaining daily slots from Ba
   assert.equal(selected.stories[1]?.region, 'bayern');
 });
 
-test('collects up to 10 good-news stories per day and validates same-day cache freshness', () => {
+test('collects batches of up to 10 good-news stories and validates same-day cache freshness', () => {
   const itemsXml = Array.from(
     { length: 14 },
     (_, index) =>
@@ -121,8 +123,8 @@ test('collects up to 10 good-news stories per day and validates same-day cache f
   assert.equal(parsed.length, 14);
 
   const selected = selectGoodNews(parsed);
-  assert.equal(selected.stories.length, DAILY_GOOD_NEWS_LIMIT);
-  assert.equal(DAILY_GOOD_NEWS_LIMIT, 10);
+  assert.equal(selected.stories.length, GOOD_NEWS_BATCH_SIZE);
+  assert.equal(GOOD_NEWS_BATCH_SIZE, 10);
 
   const morning = new Date(2026, 10, 28, 9, 0, 0).getTime();
   const afternoon = new Date(2026, 10, 28, 17, 30, 0).getTime();
@@ -143,6 +145,60 @@ test('collects up to 10 good-news stories per day and validates same-day cache f
     stories: [...dailyPayload.stories, dailyPayload.stories[0]!],
   };
   assert.equal(isGoodNewsPayload(oversized), false);
+});
+
+test('new batches exclude consumed stories until the feed has no unseen articles', () => {
+  const rows = parseFeedXml(
+    `<rss>${Array.from(
+      { length: 25 },
+      (_, index) =>
+        `<item><title>Community solar park milestone ${index}</title><link>https://example.org/story-${index}</link></item>`,
+    ).join('')}</rss>`,
+    'Test',
+  );
+  let history: string[] = [];
+  const urls = new Set<string>();
+  for (const count of [10, 10, 5, 0]) {
+    const batch = selectGoodNews(rows, GOOD_NEWS_BATCH_SIZE, new Set(history));
+    assert.equal(batch.stories.length, count);
+    for (const story of batch.stories) {
+      assert.equal(urls.has(story.url), false);
+      urls.add(story.url);
+    }
+    history = rememberGoodNews(history, batch.stories);
+  }
+  assert.equal(urls.size, 25);
+});
+
+test('news history recognizes tracking URLs and normalized headlines and remains bounded', () => {
+  const [story] = parseFeedXml(
+    '<rss><item><title>Community solar park opens</title><link>https://example.org/park?utm_source=rss#news</link></item></rss>',
+    'Test',
+  );
+  assert.ok(story);
+  const history = rememberGoodNews([], [story]);
+  const renamed = {
+    ...story,
+    title: 'Volunteers open a new solar garden',
+    url: 'https://example.org/park?fbclid=123',
+  };
+  const syndicated = {
+    ...story,
+    title: '  COMMUNITY   solar park opens ',
+    url: 'https://other.example/park',
+  };
+  assert.deepEqual(
+    selectGoodNews([renamed, syndicated], 10, new Set(history)).stories,
+    [],
+  );
+  assert.equal(selectGoodNews([story, renamed, syndicated]).stories.length, 1);
+  const bounded = rememberGoodNews(
+    Array.from({ length: 2500 }, (_, index) => `old-${index}`),
+    [story],
+  );
+  assert.equal(bounded.length, 2000);
+  assert.deepEqual(bounded.slice(-2), goodNewsArticleKeys(story));
+  assert.deepEqual(rememberGoodNews(bounded, [story]), bounded);
 });
 
 for (const [text, language] of distressing) {

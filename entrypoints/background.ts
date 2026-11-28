@@ -6,16 +6,19 @@ import {
   showGoodNews,
   goodNewsCache,
   goodNewsCursor,
+  goodNewsHistory,
 } from '../utils/settings';
 import {
   BAYERN_FEEDS,
-  DAILY_GOOD_NEWS_LIMIT,
+  GOOD_NEWS_BATCH_SIZE,
   MUNICH_FEEDS,
   getLocalDayKey,
   isDailyCacheFresh,
   isGoodNewsPayload,
   parseFeedXml,
   selectGoodNews,
+  goodNewsArticleKeys,
+  rememberGoodNews,
   type CandidateArticle,
   type FeedSource,
   type GoodNewsPayload,
@@ -27,52 +30,77 @@ import {
 } from '../model/browser-runtime';
 
 export default defineBackground(() => {
-  let newsRequest: Promise<GoodNewsPayload> | undefined;
+  // Serialize readers so two tabs cannot claim the same cached story or fetch
+  // competing replacement batches. A rejected request must not block the next.
+  let newsQueue: Promise<unknown> = Promise.resolve();
   let newsAbort: AbortController | undefined;
   let newsGeneration = 0;
   function cancelNews() {
     newsGeneration++;
     newsAbort?.abort();
-    newsRequest = undefined;
   }
   showGoodNews.watch((value) => {
     if (!value) cancelNews();
   });
 
-  async function pickDailyArticle(
-    payload: GoodNewsPayload,
-    resetCursor: boolean,
-  ): Promise<GoodNewsPayload> {
-    if (!payload.stories.length) return payload;
-    const rawCursor = resetCursor ? 0 : await goodNewsCursor.getValue();
-    const index =
-      Number.isInteger(rawCursor) && rawCursor >= 0
-        ? rawCursor % payload.stories.length
-        : 0;
-    const nextCursor = (index + 1) % payload.stories.length;
-    await goodNewsCursor
-      .setValue(nextCursor)
-      .catch((error: unknown) =>
-        console.warn('[Mewnich] Could not save good-news cursor.', error),
-      );
-    return { ...payload, startIndex: index };
+  function getGoodNews(forceRefresh: boolean): Promise<GoodNewsPayload> {
+    const generation = newsGeneration;
+    const request = newsQueue.then(() =>
+      readGoodNews(forceRefresh, generation),
+    );
+    newsQueue = request.catch(() => undefined);
+    return request;
   }
 
-  async function getGoodNews(forceRefresh: boolean): Promise<GoodNewsPayload> {
-    const generation = newsGeneration;
-    const [active, showNews, saved] = await Promise.all([
-      enabled.getValue(),
-      showGoodNews.getValue(),
-      goodNewsCache.getValue(),
-    ]);
+  async function readGoodNews(
+    forceRefresh: boolean,
+    generation: number,
+  ): Promise<GoodNewsPayload> {
+    const [active, showNews, saved, savedCursor, savedHistory] =
+      await Promise.all([
+        enabled.getValue(),
+        showGoodNews.getValue(),
+        goodNewsCache.getValue(),
+        goodNewsCursor.getValue(),
+        goodNewsHistory.getValue(),
+      ]);
     if (!active || !showNews || generation !== newsGeneration)
       throw new Error('Good news is paused.');
     const cached = isGoodNewsPayload(saved) ? saved : undefined;
-    if (!forceRefresh && isDailyCacheFresh(cached))
-      return pickDailyArticle(cached, false);
-    if (newsRequest) return newsRequest;
+    const storedHistory = Array.isArray(savedHistory)
+      ? savedHistory.filter((key) => typeof key === 'string').slice(-2000)
+      : [];
+    // Older versions looped through the cache without recording consumption.
+    // Retire that legacy batch rather than showing it all over again on update.
+    const history =
+      !storedHistory.length && cached
+        ? rememberGoodNews([], cached.stories)
+        : storedHistory;
+    const seen = new Set(history);
+    const cursor =
+      Number.isInteger(savedCursor) && savedCursor >= 0 ? savedCursor : 0;
+    const nextCached =
+      cached?.stories.findIndex(
+        (story, index) =>
+          index >= cursor &&
+          !goodNewsArticleKeys(story).some((key) => seen.has(key)),
+      ) ?? -1;
+    async function serve(payload: GoodNewsPayload, index: number) {
+      if (generation !== newsGeneration)
+        throw new Error('Good news is paused.');
+      await goodNewsHistory.setValue(
+        rememberGoodNews(history, [payload.stories[index]!]),
+      );
+      await goodNewsCursor.setValue(index + 1);
+      if (generation !== newsGeneration)
+        throw new Error('Good news is paused.');
+      return { ...payload, startIndex: index };
+    }
+    if (!forceRefresh && isDailyCacheFresh(cached) && nextCached >= 0)
+      return serve(cached, nextCached);
     const controller = new AbortController();
     newsAbort = controller;
+    let feedAvailable = false;
     async function fetchFeedsGroup(
       feedsGroup: readonly FeedSource[],
     ): Promise<CandidateArticle[]> {
@@ -111,49 +139,59 @@ export default defineBackground(() => {
           });
         }),
       );
+      feedAvailable ||= feeds.some((feed) => feed.status === 'fulfilled');
       return feeds.flatMap((feed) =>
         feed.status === 'fulfilled' ? feed.value : [],
       );
     }
 
-    const request = (async () => {
+    try {
+      // A refreshed batch must differ from both the consumed history and the
+      // batch it replaces, even when a feed returns unchanged articles.
+      const excluded = new Set(seen);
+      for (const story of cached?.stories ?? [])
+        goodNewsArticleKeys(story).forEach((key) => excluded.add(key));
       // Look for good news within Munich first; only expand to Bayern if needed.
       const munichCandidates = await fetchFeedsGroup(MUNICH_FEEDS);
       if (generation !== newsGeneration)
         throw new Error('Good news is paused.');
-      let selected = selectGoodNews(munichCandidates, DAILY_GOOD_NEWS_LIMIT);
-      if (selected.stories.length < DAILY_GOOD_NEWS_LIMIT) {
+      let selected = selectGoodNews(
+        munichCandidates,
+        GOOD_NEWS_BATCH_SIZE,
+        excluded,
+      );
+      if (selected.stories.length < GOOD_NEWS_BATCH_SIZE) {
         const bayernCandidates = await fetchFeedsGroup(BAYERN_FEEDS);
         if (generation !== newsGeneration)
           throw new Error('Good news is paused.');
         selected = selectGoodNews(
           [...munichCandidates, ...bayernCandidates],
-          DAILY_GOOD_NEWS_LIMIT,
+          GOOD_NEWS_BATCH_SIZE,
+          excluded,
         );
       }
-      if (!selected.stories.length && cached?.stories.length)
-        return pickDailyArticle({ ...cached, stale: true }, false);
+      if (
+        !selected.stories.length &&
+        !feedAvailable &&
+        cached &&
+        nextCached >= 0
+      )
+        return serve({ ...cached, stale: true }, nextCached);
       const payload: GoodNewsPayload = {
         ...selected,
         fetchedAt: Date.now(),
         dayKey: getLocalDayKey(),
+        ...(!feedAvailable ? { unavailable: true } : {}),
       };
-      if (payload.stories.length)
-        await goodNewsCache
-          .setValue(payload)
-          .catch((error: unknown) =>
-            console.warn('[Mewnich] Could not cache good news.', error),
-          );
-      return pickDailyArticle(payload, true);
-    })();
-    newsRequest = request;
-    try {
-      return await request;
-    } finally {
-      if (newsRequest === request) {
-        newsRequest = undefined;
-        newsAbort = undefined;
+      if (payload.stories.length) {
+        await goodNewsCursor.setValue(0);
+        await goodNewsCache.setValue(payload);
+        return serve(payload, 0);
       }
+      // Keep an offline cache available, but never replay its consumed stories.
+      return payload;
+    } finally {
+      if (newsAbort === controller) newsAbort = undefined;
     }
   }
 
@@ -199,6 +237,7 @@ export default defineBackground(() => {
             stories: [],
             fetchedAt: Date.now(),
             filteredOutCount: 0,
+            unavailable: true,
           }),
         );
         return true;

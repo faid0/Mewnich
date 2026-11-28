@@ -32,16 +32,6 @@ export const replacementImages = [
     alt: 'The Isar river in Munich',
     objectPosition: '50% 70%',
   },
-  {
-    path: '/replacements/neuschwanstein.jpg',
-    alt: 'Neuschwanstein Castle in Bavaria',
-    objectPosition: '75% 0%',
-  },
-  {
-    path: '/replacements/brandenburg-gate.jpg',
-    alt: 'The Brandenburg Gate in Berlin',
-    objectPosition: '50% 10%',
-  },
 ] as const;
 
 export interface ReplacementImage {

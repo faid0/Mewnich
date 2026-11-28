@@ -46,6 +46,7 @@ try {
     globalThis.__mewnichFeedRequests = [];
     globalThis.__mewnichFeedsOffline = false;
     globalThis.__mewnichDailyPool = false;
+    globalThis.__mewnichExtraStories = 0;
     const munichFeeds = new Set([
       'https://rss.sueddeutsche.de/rss/Muenchen',
       'https://www.abendzeitung-muenchen.de/storage/rss/rss/muenchen-news-abendzeitung.xml',
@@ -70,21 +71,26 @@ try {
           throw new Error('Test feed offline');
         if (globalThis.__mewnichDailyPool) {
           const munich = munichFeeds.has(url);
-          const items = Array.from({ length: 6 }, (_, index) => {
-            const place = munich ? 'München' : 'Bayern';
-            const slug = `${munich ? 'munich' : 'bayern'}-${index}`;
-            return `<item><title>Neuer Naturpark in ${place} eröffnet: ${index}</title><link>https://www.merkur.de/${slug}</link><description>Familien feiern gemeinsam mit dem Ehrenamt.</description></item>`;
-          }).join('');
+          const items = Array.from(
+            { length: munich ? 6 + globalThis.__mewnichExtraStories : 24 },
+            (_, index) => {
+              const place = munich ? 'München' : 'Bayern';
+              const slug = `${munich ? 'munich' : 'bayern'}-${index}`;
+              return `<item><title>Neuer Naturpark in ${place} eröffnet: ${index}</title><link>https://www.merkur.de/${slug}</link><description>Familien feiern gemeinsam mit dem Ehrenamt.</description></item>`;
+            },
+          ).join('');
           return new Response(`<rss><channel>${items}</channel></rss>`, {
             headers: { 'Content-Type': 'application/rss+xml' },
           });
         }
+        const sourceIndex = [...munichFeeds].indexOf(url);
+        const pairs = Array.from({ length: 12 }, (_, index) => {
+          const suffix = `${sourceIndex}-${index}`;
+          return `<item><title>Community volunteers open a new garden ${suffix}</title><link>https://www.abendzeitung-muenchen.de/garden-${suffix}/</link><description>Neighbours plant flowers together.</description></item>
+          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community ${suffix}</title><link>https://www.abendzeitung-muenchen.de/solar-${suffix}/</link><description>Residents celebrate their new energy project.</description></item>`;
+        }).join('');
         const rss = munichFeeds.has(url)
-          ? `<rss><channel>
-          <item><title>Community volunteers open a new garden</title><link>https://www.abendzeitung-muenchen.de/test-garden/</link><description>Neighbours plant flowers together.</description></item>
-          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community</title><link>https://www.abendzeitung-muenchen.de/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
-          <item><title>Schwerer Unfall in München</title><link>https://www.abendzeitung-muenchen.de/test-harm/</link><description>Drei Menschen verletzt.</description></item>
-        </channel></rss>`
+          ? `<rss><channel>${pairs}<item><title>Schwerer Unfall in München</title><link>https://www.abendzeitung-muenchen.de/test-harm/</link><description>Drei Menschen verletzt.</description></item></channel></rss>`
           : '<rss><channel></channel></rss>';
         return new Response(rss, {
           headers: { 'Content-Type': 'application/rss+xml' },
@@ -650,9 +656,12 @@ try {
     .filter({ hasText: 'Community volunteers' })
     .waitFor();
   await newsFrame.locator('.homer-avatar').evaluate((image) => image.decode());
-  const animated = await newsFrame.locator('#next-btn').evaluate((button) => {
-    button.click();
-    const link = document.querySelector('#story-link');
+  await newsFrame.locator('#next-btn').click();
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Solar panels' })
+    .waitFor();
+  const animated = await newsFrame.locator('#story-link').evaluate((link) => {
     return {
       title: link.textContent,
       accessibleTitle: link.getAttribute('aria-label'),
@@ -755,22 +764,20 @@ try {
     .locator('#story-link')
     .filter({ hasText: 'Solar panels' })
     .waitFor();
-  assert.equal(
-    await newsFrame.locator('#story-link').textContent(),
-    animated.title,
-  );
+  const resumedTitle = await newsFrame.locator('#story-link').textContent();
+  assert.notEqual(resumedTitle, animated.title);
   assert.ok(
     (await newsFrame.locator('.story-word.is-visible').count()) <
       animated.totalWords,
   );
-  assert.equal(
-    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
-    feedCountBeforeReturning,
+  assert.ok(
+    (await worker.evaluate(() => globalThis.__mewnichFeedRequests.length)) >=
+      feedCountBeforeReturning,
   );
   await newsFrame.locator('#character').click();
   assert.equal(
     await newsFrame.locator('#story-link').textContent(),
-    animated.accessibleTitle,
+    resumedTitle,
   );
   assert.equal(
     await newsFrame.locator('.story-word.is-visible').count(),
@@ -1230,7 +1237,11 @@ try {
   await page.goto(`${origin}/photo.svg`);
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ showGoodNews: true });
-    await chrome.storage.local.remove(['goodNewsCache', 'goodNewsCursor']);
+    await chrome.storage.local.remove([
+      'goodNewsCache',
+      'goodNewsCursor',
+      'goodNewsHistory',
+    ]);
     globalThis.__mewnichDailyPool = true;
     globalThis.__mewnichFeedRequests = [];
   });
@@ -1250,41 +1261,153 @@ try {
     daily.stories.map((story) => story.region),
     [...Array(6).fill('munich'), ...Array(4).fill('bayern')],
   );
-  const dailyRequestCount = await worker.evaluate(
-    () => globalThis.__mewnichFeedRequests.length,
-  );
-  assert.equal(dailyRequestCount, 7);
+  const feedRequests = () =>
+    worker.evaluate(() => globalThis.__mewnichFeedRequests.length);
+  assert.equal(await feedRequests(), 7);
   const cachedDaily = await requestNews();
   assert.equal(cachedDaily.fetchedAt, daily.fetchedAt);
   assert.equal(cachedDaily.startIndex, 1);
+  const shown = new Set([daily.stories[0].url, daily.stories[1].url]);
   const standalone = await context.newPage();
+  standalone.on('pageerror', (error) => errors.push(error.message));
   await standalone.goto(`chrome-extension://${extensionId}/good-news.html`);
-  await standalone
-    .locator('#story-source')
-    .filter({ hasText: '3/10' })
-    .waitFor();
+  const expectStory = async (index, count = 10) => {
+    await standalone
+      .locator('#story-source')
+      .filter({ hasText: `${index + 1}/${count}` })
+      .waitFor();
+    await standalone.locator('#next-btn:enabled').waitFor();
+    const url = await standalone.locator('#story-link').getAttribute('href');
+    assert.equal(shown.has(url), false, `Story was repeated: ${url}`);
+    shown.add(url);
+  };
+  for (let index = 2; index < 10; index++) {
+    if (index > 2) await standalone.locator('#next-btn').click();
+    await expectStory(index);
+  }
+  assert.equal(await feedRequests(), 7);
+  // Rapid clicks must issue only one batch request, not skip fresh stories.
+  await standalone.locator('#next-btn').evaluate((button) => {
+    button.click();
+    button.click();
+    document.querySelector('#refresh-btn').click();
+  });
+  await expectStory(0);
+  assert.equal(await feedRequests(), 14);
+  const secondBatch = await worker.evaluate(
+    async () => (await chrome.storage.local.get('goodNewsCache')).goodNewsCache,
+  );
+  assert.ok(
+    secondBatch.stories.every(
+      (story) =>
+        !daily.stories.some(
+          (previous) =>
+            previous.url === story.url || previous.title === story.title,
+        ),
+    ),
+  );
   await standalone.locator('#story-summary .story-word').first().waitFor();
   await standalone.locator('#character').click();
   assert.equal(await standalone.locator('.is-talking').count(), 0);
-  assert.equal(
-    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
-    dailyRequestCount,
+  // Reloads and simultaneous readers continue the shared cursor without repeats.
+  await standalone.reload();
+  await expectStory(1);
+  const concurrent = await Promise.all([requestNews(), requestNews()]);
+  assert.deepEqual(
+    concurrent.map((payload) => payload.startIndex),
+    [2, 3],
   );
-  await standalone.close();
-  await page.bringToFront();
+  for (const payload of concurrent) {
+    const url = payload.stories[payload.startIndex].url;
+    assert.equal(shown.has(url), false);
+    shown.add(url);
+  }
+  for (let index = 4; index < 10; index++) {
+    await standalone.locator('#next-btn').click();
+    await expectStory(index);
+  }
+  assert.equal(await feedRequests(), 14);
+  for (let index = 0; index < 10; index++) {
+    await standalone.locator('#next-btn').click();
+    await expectStory(index);
+  }
+  assert.equal(await feedRequests(), 21);
+  assert.equal(shown.size, 30);
+  await standalone.locator('#next-btn').click();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'caught up' })
+    .waitFor();
+  assert.equal(await standalone.locator('#next-btn').isDisabled(), true);
+  assert.equal(
+    await standalone.locator('#story-link').getAttribute('href'),
+    null,
+  );
+  assert.equal(await standalone.locator('#read-more-link').isVisible(), false);
+  await standalone.reload();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'caught up' })
+    .waitFor();
+  // A short batch is usable, and exhausting its single story fetches again.
+  await worker.evaluate(() => {
+    globalThis.__mewnichExtraStories = 1;
+  });
+  await standalone.locator('#refresh-btn').click();
+  await expectStory(0, 1);
+  await standalone.locator('#next-btn').click();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'caught up' })
+    .waitFor();
+  // A new local day refreshes the pool while keeping consumed-story history.
   await worker.evaluate(async () => {
+    globalThis.__mewnichExtraStories = 2;
     const { goodNewsCache } = await chrome.storage.local.get('goodNewsCache');
     await chrome.storage.local.set({
       goodNewsCache: { ...goodNewsCache, dayKey: '2000-01-01' },
     });
   });
-  assert.equal((await requestNews()).startIndex, 0);
+  const nextDay = await requestNews();
+  assert.equal(nextDay.startIndex, 0);
+  assert.equal(nextDay.stories.length, 1);
+  assert.equal(shown.has(nextDay.stories[0].url), false);
+  await worker.evaluate(() => {
+    globalThis.__mewnichFeedsOffline = true;
+  });
+  await standalone.locator('#refresh-btn').click();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'unavailable' })
+    .waitFor();
+  assert.equal(await standalone.locator('#next-btn').isDisabled(), true);
   assert.equal(
-    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
-    dailyRequestCount + 7,
+    await standalone.locator('#story-link').getAttribute('href'),
+    null,
+  );
+  await standalone.close();
+  // Upgrading from the old looping widget retires its untracked cached batch.
+  await worker.evaluate(async (legacy) => {
+    globalThis.__mewnichFeedsOffline = false;
+    await chrome.storage.local.set({
+      goodNewsCache: legacy,
+      goodNewsCursor: 0,
+    });
+    await chrome.storage.local.remove('goodNewsHistory');
+  }, daily);
+  const migrated = await requestNews();
+  assert.equal(migrated.stories.length, 10);
+  assert.ok(
+    migrated.stories.every(
+      (story) =>
+        !daily.stories.some(
+          (previous) =>
+            previous.url === story.url || previous.title === story.title,
+        ),
+    ),
   );
   console.log(
-    'Daily news passed: 10 stories, Munich before Bayern, cached story rotation, widget animation from the saved index, and refresh after a date change.',
+    'News batches passed: 30 distinct stories in three batches, automatic fetch after the last story, shared progress across reloads/concurrent readers, empty/offline states without repeats, single-story batches, refresh after a date change, and legacy-cache migration.',
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
