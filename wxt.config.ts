@@ -27,7 +27,7 @@ export default defineConfig({
     permissions: ['storage'],
     web_accessible_resources: [
       {
-        resources: ['cat-runner.html'],
+        resources: ['cat-runner.html', 'chunks/*', 'assets/*'],
         matches: ['http://*/*', 'https://*/*'],
       },
     ],

@@ -30,10 +30,20 @@ export default defineContentScript({
     let isEnabled = false;
     let runnerHost: HTMLDivElement | null = null;
     let runnerCountBadge: HTMLSpanElement | null = null;
+    let runnerReadyTimer: number | null = null;
+    let runnerCleanup: (() => void) | null = null;
     let isMinimized = false;
     let dismissedByUser = false;
 
     function removeRunnerFrame() {
+      if (runnerReadyTimer !== null) {
+        window.clearTimeout(runnerReadyTimer);
+        runnerReadyTimer = null;
+      }
+      if (runnerCleanup) {
+        runnerCleanup();
+        runnerCleanup = null;
+      }
       if (runnerHost) {
         runnerHost.remove();
         runnerHost = null;
@@ -142,7 +152,23 @@ export default defineContentScript({
           border: 0;
           background: #faf8f2;
         }
-        .panel.minimized iframe {
+        .fallback {
+          display: none;
+          padding: 12px 14px;
+          font-size: 12px;
+          line-height: 1.5;
+          color: #52685b;
+          background: #faf8f2;
+          border-top: 1px solid #e6ece4;
+        }
+        .panel.load-failed iframe {
+          display: none;
+        }
+        .panel.load-failed .fallback {
+          display: block;
+        }
+        .panel.minimized iframe,
+        .panel.minimized .fallback {
           display: none;
         }
       `;
@@ -206,7 +232,35 @@ export default defineContentScript({
       iframe.src = browser.runtime.getURL('/cat-runner.html');
       iframe.title = 'Mewnich Cat Runner Game';
 
-      panel.append(header, iframe);
+      const fallback = document.createElement('div');
+      fallback.className = 'fallback';
+      fallback.textContent =
+        'Could not display the Cat Runner iframe on this page (it may be blocked by the site CSP, or the extension needs a reload / active dev server).';
+
+      runnerReadyTimer = window.setTimeout(() => {
+        panel.classList.add('load-failed');
+      }, 2000);
+
+      function handleRunnerMessage(event: MessageEvent) {
+        if (
+          event.source === iframe.contentWindow &&
+          event.data?.type === 'mewnich-cat-runner-ready'
+        ) {
+          if (runnerReadyTimer !== null) {
+            window.clearTimeout(runnerReadyTimer);
+            runnerReadyTimer = null;
+          }
+          panel.classList.remove('load-failed');
+          window.removeEventListener('message', handleRunnerMessage);
+          runnerCleanup = null;
+        }
+      }
+      window.addEventListener('message', handleRunnerMessage);
+      runnerCleanup = () => {
+        window.removeEventListener('message', handleRunnerMessage);
+      };
+
+      panel.append(header, iframe, fallback);
       shadow.append(style, panel);
 
       (document.body ?? document.documentElement).appendChild(host);

@@ -8,16 +8,20 @@ const HIGH_SCORE_STORAGE_KEY = 'mewnich-cat-runner-hi';
 type GamePhase = 'ready' | 'running' | 'gameover';
 type LandmarkKind =
   'frauenkirche' | 'olympiaturm' | 'siegestor' | 'monopteros' | 'friedensengel';
+type ObstacleKind = LandmarkKind | 'prussian-eagle';
 
-interface LandmarkSpec {
-  kind: LandmarkKind;
+interface ObstacleSpec {
+  kind: ObstacleKind;
   label: string;
   width: number;
   height: number;
 }
 
-interface Obstacle extends LandmarkSpec {
+interface Obstacle extends ObstacleSpec {
   x: number;
+  bottomY: number;
+  speedMultiplier: number;
+  wingPhase: number;
   passed: boolean;
 }
 
@@ -34,13 +38,22 @@ interface Star {
   size: number;
 }
 
-const LANDMARKS: readonly LandmarkSpec[] = [
+const LANDMARKS: readonly ObstacleSpec[] = [
   { kind: 'frauenkirche', label: 'Frauenkirche', width: 34, height: 48 },
   { kind: 'olympiaturm', label: 'Olympiaturm', width: 22, height: 56 },
   { kind: 'siegestor', label: 'Siegestor', width: 42, height: 34 },
   { kind: 'monopteros', label: 'Monopteros', width: 32, height: 36 },
   { kind: 'friedensengel', label: 'Friedensengel', width: 24, height: 46 },
 ];
+
+const PRUSSIAN_EAGLE: ObstacleSpec = {
+  kind: 'prussian-eagle',
+  label: 'Prussian Eagle',
+  width: 36,
+  height: 24,
+};
+
+const EAGLE_FLIGHT_OFFSETS = [6, 18, 32] as const;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#runner-canvas')!;
 const soundToggle = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
@@ -244,11 +257,28 @@ canvas.addEventListener('pointerdown', () => {
 });
 
 function spawnObstacle() {
+  if (score >= 25 && Math.random() < 0.3) {
+    const offsetIndex = Math.floor(Math.random() * EAGLE_FLIGHT_OFFSETS.length);
+    const offset = EAGLE_FLIGHT_OFFSETS[offsetIndex] ?? 18;
+    obstacles.push({
+      ...PRUSSIAN_EAGLE,
+      x: LOGICAL_WIDTH + 20,
+      bottomY: GROUND_Y - offset,
+      speedMultiplier: 1.07,
+      wingPhase: Math.random() * Math.PI * 2,
+      passed: false,
+    });
+    return;
+  }
+
   const index = Math.floor(Math.random() * LANDMARKS.length);
   const spec = LANDMARKS[index] ?? LANDMARKS[0]!;
   obstacles.push({
     ...spec,
     x: LOGICAL_WIDTH + 20,
+    bottomY: GROUND_Y,
+    speedMultiplier: 1,
+    wingPhase: 0,
     passed: false,
   });
 }
@@ -270,8 +300,8 @@ function getObstacleHitbox(obstacle: Obstacle) {
   return {
     left: obstacle.x + 5,
     right: obstacle.x + obstacle.width - 5,
-    top: GROUND_Y - obstacle.height + 5,
-    bottom: GROUND_Y - 2,
+    top: obstacle.bottomY - obstacle.height + 4,
+    bottom: obstacle.bottomY - 3,
   };
 }
 
@@ -334,7 +364,10 @@ function update(dt: number) {
 
   const catBox = getCatHitbox();
   for (const obstacle of obstacles) {
-    obstacle.x -= speed * dt;
+    obstacle.x -= speed * obstacle.speedMultiplier * dt;
+    if (obstacle.kind === 'prussian-eagle') {
+      obstacle.wingPhase += dt * 13;
+    }
     if (!obstacle.passed && obstacle.x + obstacle.width < cat.x) {
       obstacle.passed = true;
     }
@@ -588,6 +621,121 @@ function drawFriedensengel(x: number, bottomY: number, night: boolean) {
   ctx.stroke();
 }
 
+function drawPrussianEagle(obstacle: Obstacle, night: boolean) {
+  const x = obstacle.x;
+  const bottomY = obstacle.bottomY;
+  const wingUp = Math.sin(obstacle.wingPhase) >= 0;
+  const plumage = night ? '#11161b' : '#1d2228';
+  const wingShade = night ? '#2c353d' : '#353c45';
+  const outline = night ? '#e8dfd5' : '#0f1216';
+  const gold = '#e9b949';
+
+  ctx.save();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.4;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Tail feathers (right side, flying left toward the cat)
+  ctx.fillStyle = plumage;
+  ctx.beginPath();
+  ctx.moveTo(x + 26, bottomY - 11);
+  ctx.lineTo(x + 36, bottomY - 15);
+  ctx.lineTo(x + 33, bottomY - 11);
+  ctx.lineTo(x + 36, bottomY - 7);
+  ctx.lineTo(x + 26, bottomY - 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Back wing (behind body when flapping up)
+  if (wingUp) {
+    ctx.fillStyle = wingShade;
+    ctx.beginPath();
+    ctx.moveTo(x + 15, bottomY - 13);
+    ctx.lineTo(x + 21, bottomY - 24);
+    ctx.lineTo(x + 28, bottomY - 22);
+    ctx.lineTo(x + 23, bottomY - 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Eagle body
+  ctx.fillStyle = plumage;
+  ctx.beginPath();
+  ctx.ellipse(x + 18, bottomY - 10, 9.5, 5.5, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head (facing left)
+  ctx.beginPath();
+  ctx.arc(x + 9, bottomY - 14, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny Prussian crown
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  ctx.moveTo(x + 6, bottomY - 18.5);
+  ctx.lineTo(x + 6.5, bottomY - 22.5);
+  ctx.lineTo(x + 8.5, bottomY - 20);
+  ctx.lineTo(x + 10, bottomY - 23);
+  ctx.lineTo(x + 11.5, bottomY - 20);
+  ctx.lineTo(x + 13, bottomY - 22);
+  ctx.lineTo(x + 12.5, bottomY - 18.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Golden hooked beak
+  ctx.beginPath();
+  ctx.moveTo(x + 4.5, bottomY - 15);
+  ctx.lineTo(x + 0.5, bottomY - 13.5);
+  ctx.lineTo(x + 4.5, bottomY - 11.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Fierce eye
+  ctx.fillStyle = '#faf8f2';
+  ctx.beginPath();
+  ctx.arc(x + 7.8, bottomY - 14.5, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Golden talons
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x + 17, bottomY - 5);
+  ctx.lineTo(x + 15, bottomY - 1);
+  ctx.moveTo(x + 21, bottomY - 5);
+  ctx.lineTo(x + 20, bottomY - 1);
+  ctx.stroke();
+
+  // Foreground animated wing
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.4;
+  ctx.fillStyle = plumage;
+  ctx.beginPath();
+  if (wingUp) {
+    ctx.moveTo(x + 13, bottomY - 12);
+    ctx.lineTo(x + 16, bottomY - 25);
+    ctx.lineTo(x + 24, bottomY - 21);
+    ctx.lineTo(x + 22, bottomY - 10);
+  } else {
+    ctx.moveTo(x + 13, bottomY - 10);
+    ctx.lineTo(x + 17, bottomY - 1);
+    ctx.lineTo(x + 25, bottomY - 3);
+    ctx.lineTo(x + 22, bottomY - 10);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawObstacle(obstacle: Obstacle, night: boolean) {
   switch (obstacle.kind) {
     case 'frauenkirche':
@@ -605,13 +753,74 @@ function drawObstacle(obstacle: Obstacle, night: boolean) {
     case 'friedensengel':
       drawFriedensengel(obstacle.x, GROUND_Y, night);
       break;
+    case 'prussian-eagle':
+      drawPrussianEagle(obstacle, night);
+      break;
   }
 
-  // Subtle Munich landmark name label below ground track
+  // Subtle obstacle name label below ground track
   ctx.fillStyle = night ? '#b8cbc2' : '#52685b';
   ctx.font = '600 8px ui-sans-serif, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(obstacle.label, obstacle.x + obstacle.width / 2, GROUND_Y + 18);
+}
+
+function drawTrachtenHat(
+  anchorX: number,
+  anchorY: number,
+  scale: number,
+  tiltRad: number,
+  night: boolean,
+) {
+  const felt = '#2e5a44';
+  const band = '#b85d43';
+  const feather = '#faf8f2';
+  const outline = night ? '#f7efe6' : '#352c26';
+
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  ctx.rotate(tiltRad);
+  ctx.scale(scale, scale);
+
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Gamsbart / alpine brush feather tucked on the left side
+  ctx.fillStyle = feather;
+  ctx.beginPath();
+  ctx.moveTo(-4, -2);
+  ctx.lineTo(-8, -11);
+  ctx.lineTo(-2, -9);
+  ctx.lineTo(-1, -2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Hat crown (classic tapered Bavarian Trachtenhut)
+  ctx.fillStyle = felt;
+  ctx.beginPath();
+  ctx.moveTo(-6, -1);
+  ctx.lineTo(-4.5, -8.5);
+  ctx.quadraticCurveTo(0, -7, 4.5, -8.5);
+  ctx.lineTo(6, -1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Twisted alpine hatband
+  ctx.fillStyle = band;
+  ctx.fillRect(-5.4, -3.2, 10.8, 2.2);
+
+  // Hat brim
+  ctx.fillStyle = felt;
+  ctx.beginPath();
+  ctx.ellipse(0, -0.5, 9.5, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 function drawCat(night: boolean) {
@@ -661,6 +870,9 @@ function drawCat(night: boolean) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Mini Trachtenhut tilted slightly forward while sprinting
+    drawTrachtenHat(x + 31.5, y - 20, 0.88, 0.14, night);
 
     // Eye
     ctx.fillStyle = eyeColor;
@@ -727,6 +939,9 @@ function drawCat(night: boolean) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+
+  // Mini Trachtenhut perched between the cat's ears
+  drawTrachtenHat(x + 24, y - 30.5, 0.95, -0.06, night);
 
   // Eyes (dizzy X on game over, blink occasionally when ready)
   if (phase === 'gameover') {
@@ -838,6 +1053,9 @@ function frame(now: number) {
   drawHud(night);
 
   requestAnimationFrame(frame);
+  window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
+window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
 }
 
 requestAnimationFrame(frame);
+window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
