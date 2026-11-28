@@ -6,6 +6,13 @@ export const enabled = storage.defineItem<boolean>('local:enabled', {
   fallback: true,
 });
 
+export const replaceImages = storage.defineItem<boolean>(
+  'local:replaceImages',
+  {
+    fallback: false,
+  },
+);
+
 export const detectorMode = storage.defineItem<DetectorMode>(
   'local:detectorMode',
   {

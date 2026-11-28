@@ -10,6 +10,7 @@ import { LruCache } from '../shared/lru-cache.ts';
 import {
   alwaysExcludedSelector,
   extractPageText,
+  type ExtractedPage,
   type TextUnit,
 } from './text-extraction.ts';
 import { modelBatchSize, type DetectorMode } from '../shared/model-messages.ts';
@@ -116,6 +117,7 @@ export function createPageDetector(
   let mutationTimer: number | undefined;
   let batchTimer: number | undefined;
   let scan = emptyScan();
+  let lastExtraction: ExtractedPage | undefined;
   let scanError: string | undefined;
   let abortCurrent: AbortController | undefined;
   const marked = new Set<Element>();
@@ -131,7 +133,7 @@ export function createPageDetector(
     if (mutationTimer !== undefined) return;
     mutationTimer = window.setTimeout(() => {
       mutationTimer = undefined;
-      if (!scanning && dirty) rescan();
+      if (dirty) rescan();
     }, 500);
   }
 
@@ -144,14 +146,24 @@ export function createPageDetector(
   }
 
   function applyHighlights() {
-    clearHighlights();
-    if (!isEnabled || !highlights) return;
-    for (const { elements } of scan.matches) {
-      for (const element of elements) {
-        if (!element.isConnected) continue;
+    const wanted = new Set(
+      isEnabled && highlights
+        ? scan.matches.flatMap(({ elements }) =>
+            elements.filter((element) => element.isConnected),
+          )
+        : [],
+    );
+    // Leave unchanged highlights alone; also remove markers copied by a site.
+    for (const element of new Set([
+      ...marked,
+      ...document.querySelectorAll(`[${marker}]`),
+    ]))
+      if (!wanted.has(element)) element.removeAttribute(marker);
+    marked.clear();
+    for (const element of wanted) {
+      if (element.getAttribute(marker) !== 'true')
         element.setAttribute(marker, 'true');
-        marked.add(element);
-      }
+      marked.add(element);
     }
   }
 
@@ -167,22 +179,48 @@ export function createPageDetector(
   function rescan() {
     window.clearTimeout(mutationTimer);
     mutationTimer = undefined;
-    cancelScan();
     if (!isEnabled || disposed) return;
-    clearHighlights();
     const extracted = extractPageText(document);
-    scan = {
+    dirty = false;
+    // Class/style changes can affect visibility, so still extract the page.
+    // Hover effects and decorative DOM changes usually leave these inputs equal.
+    if (
+      !scanError &&
+      lastExtraction?.limited === extracted.limited &&
+      lastExtraction.units.length === extracted.units.length &&
+      extracted.units.every((unit, index) => {
+        const previous = lastExtraction!.units[index]!;
+        return (
+          textKey(unit) === textKey(previous) &&
+          unit.elements.length === previous.elements.length &&
+          unit.elements.every((element, i) => element === previous.elements[i])
+        );
+      })
+    )
+      return;
+    cancelScan();
+    lastExtraction = extracted;
+    // Build the next result separately. Existing images, widgets, and highlights
+    // stay in place until the new result is ready to replace it.
+    const nextScan = {
       ...emptyScan(),
       totalPassages: extracted.units.length,
       limited: extracted.limited,
     };
     scanError = undefined;
-    dirty = false;
     scanning = true;
     const currentVersion = version;
     const controller = new AbortController();
     abortCurrent = controller;
     let cursor = 0;
+
+    function isCurrent() {
+      if (disposed || !isEnabled || currentVersion !== version) return false;
+      // An edit can arrive while a model request is running. Check it before
+      // publishing that response, without cancelling scans for cosmetic changes.
+      if (dirty) rescan();
+      return currentVersion === version;
+    }
 
     function nextBatch() {
       if (disposed || !isEnabled || currentVersion !== version) return;
@@ -193,7 +231,7 @@ export function createPageDetector(
       const missing = batch.filter((unit) => !cache.has(textKey(unit)));
 
       function fail(error: unknown) {
-        if (disposed || currentVersion !== version) return;
+        if (!isCurrent()) return;
         scanError =
           error instanceof Error
             ? error.message
@@ -201,19 +239,20 @@ export function createPageDetector(
         scanning = false;
         abortCurrent = undefined;
         highlights = false;
+        scan = emptyScan();
         clearHighlights();
         options.onResults?.([]);
       }
 
       function commit(assessments: TextAssessment[]) {
-        if (disposed || !isEnabled || currentVersion !== version) return;
+        if (!isCurrent()) return;
         if (assessments.length !== missing.length)
           throw new Error('The classifier returned an incomplete batch.');
         missing.forEach((unit, index) =>
           cache.set(textKey(unit), assessments[index]!),
         );
         for (const unit of batch) {
-          addAssessment(scan, unit, cache.get(textKey(unit))!);
+          addAssessment(nextScan, unit, cache.get(textKey(unit))!);
         }
         cursor += batch.length;
         if (cursor < extracted.units.length)
@@ -222,6 +261,7 @@ export function createPageDetector(
           batchTimer = undefined;
           scanning = false;
           abortCurrent = undefined;
+          scan = nextScan;
           applyHighlights();
           options.onResults?.(scan.matches);
           if (dirty) scheduleRescan();
@@ -251,7 +291,9 @@ export function createPageDetector(
       [...record.addedNodes, ...record.removedNodes].every(
         (node) =>
           node.nodeType === 1 &&
-          (node as Element).matches('[data-mewnich-widget],img,picture,source'),
+          (node as Element).matches(
+            '[data-mewnich-widget],[data-mewnich-image-control],img,picture,source',
+          ),
       )
     )
       return false;
@@ -267,18 +309,6 @@ export function createPageDetector(
     const relevant = records.filter(isRelevantMutation);
     if (!relevant.length) return;
     dirty = true;
-    // Ignore hover/scroll/animation class and style jitter while scanning so
-    // busy pages cannot starve model scans or blink highlights on every hover.
-    const styleOnly = relevant.every(
-      (record) =>
-        record.type === 'attributes' &&
-        (record.attributeName === 'class' || record.attributeName === 'style'),
-    );
-    if (!styleOnly) {
-      cancelScan();
-      clearHighlights();
-      options.onResults?.([]);
-    }
     // Throttle from the first mutation so busy pages still get regular scans.
     scheduleRescan();
   });
@@ -322,6 +352,7 @@ export function createPageDetector(
         });
       } else {
         scan = emptyScan();
+        lastExtraction = undefined;
         dirty = false;
         scanError = undefined;
         highlights = false;
@@ -336,7 +367,7 @@ export function createPageDetector(
     },
     rescan,
     getSnapshot(): DetectionSnapshot {
-      if (dirty && !scanning) rescan();
+      if (dirty) rescan();
       return {
         enabled: isEnabled,
         mode,
@@ -363,6 +394,7 @@ export function createPageDetector(
       clearHighlights();
       cache.clear();
       scan = emptyScan();
+      lastExtraction = undefined;
       options.onResults?.([]);
     },
   };

@@ -10,6 +10,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const server = createDemoServer();
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
+const searchFixtureUrl =
+  'https://www.google.com/search?q=mewnich-layout-fixture&hl=de';
 const profile = await mkdtemp(join(tmpdir(), 'mewnich-browser-test-'));
 const extension = resolve(root, '.output/chrome-mv3');
 let context;
@@ -28,7 +30,8 @@ try {
   context.on('request', (request) => {
     if (
       /^https?:/u.test(request.url()) &&
-      !request.url().startsWith(`${origin}/`)
+      !request.url().startsWith(`${origin}/`) &&
+      request.url() !== searchFixtureUrl
     )
       externalRequests.push(request.url());
   });
@@ -59,7 +62,7 @@ try {
         return new Response(
           `<rss><channel>
           <item><title>Community volunteers open a new garden</title><link>https://www.positive.news/test-garden/</link><description>Neighbours plant flowers together.</description></item>
-          <item><title>Solar panels brighten a village</title><link>https://www.positive.news/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
+          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community</title><link>https://www.positive.news/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
           <item><title>Three killed in a shooting near community garden</title><link>https://www.positive.news/test-harm/</link><description>Police investigate.</description></item>
         </channel></rss>`,
           { headers: { 'Content-Type': 'application/rss+xml' } },
@@ -125,7 +128,15 @@ try {
     null,
   );
   assert.ok(
-    await popup.locator('body').evaluate((body) => body.scrollHeight < 430),
+    await popup.locator('body').evaluate((body) => body.scrollHeight < 500),
+  );
+  assert.equal(await popup.locator('#replace-images').isChecked(), false);
+  assert.equal(await popup.locator('#replace-images').isVisible(), false);
+  assert.equal(
+    await popup
+      .locator('#replace-images')
+      .evaluate((input) => input.closest('details').id),
+    'preferences',
   );
   assert.equal(await popup.locator('#results li').count(), 3);
   assert.equal(await popup.locator('#reviews li').count(), 2);
@@ -293,6 +304,17 @@ try {
   await page.goto(`${origin}/images`);
   await page.bringToFront();
   await waitForMode('rules');
+  assert.equal((await getSnapshot()).flaggedPassages, 2);
+  assert.equal((await getSnapshot()).replacedImages, 0);
+  assert.equal(
+    await page.locator('#negative img').getAttribute('src'),
+    '/photo.svg?original',
+  );
+  await popup.evaluate(() => {
+    document.querySelector('#preferences').open = true;
+  });
+  assert.equal(await popup.locator('#replace-images').isVisible(), true);
+  await popup.evaluate(() => document.querySelector('#replace-images').click());
   await page.waitForFunction(() =>
     document
       .querySelector('#negative img')
@@ -455,6 +477,101 @@ try {
     .evaluate(() => {
       globalThis.__mewnichSession = 'preserved';
     });
+
+  // Reproduce sites that update hover classes, pointer styles, and decorations.
+  // These must not hide widgets, finish Homer's text, or rewrite highlights/images.
+  await page.locator('#negative h2').scrollIntoViewIfNeeded();
+  await popup.evaluate(() => document.querySelector('#highlight').click());
+  await page.waitForFunction(() =>
+    document.querySelector('#negative h2[data-mewnich-distressing]'),
+  );
+  for (const host of ['runner', 'good-news'])
+    await page
+      .frameLocator(`[data-mewnich-${host}-host] iframe`)
+      .locator('body')
+      .evaluate(() => {
+        globalThis.__hiddenByHover = false;
+        addEventListener('message', (event) => {
+          if (
+            event.data?.type === 'mewnich:widget-visibility' &&
+            !event.data.visible
+          )
+            globalThis.__hiddenByHover = true;
+        });
+      });
+  await page.evaluate(() => {
+    globalThis.__hoverMoves = 0;
+    globalThis.__hoverRewrites = 0;
+    const observer = new MutationObserver((records) => {
+      globalThis.__hoverRewrites += records.length;
+    });
+    observer.observe(document.querySelector('#negative'), {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-mewnich-distressing', 'src'],
+    });
+    const article = document.querySelector('#negative');
+    const decoration = document.createElement('span');
+    const hover = () => {
+      article.classList.toggle('hovered');
+      article.style.setProperty('--pointer-x', ++globalThis.__hoverMoves);
+      if (decoration.isConnected) decoration.remove();
+      else article.append(decoration);
+    };
+    article.addEventListener('pointermove', hover);
+    globalThis.__cleanupHover = () => {
+      article.removeEventListener('pointermove', hover);
+      observer.disconnect();
+      decoration.remove();
+    };
+  });
+  const headlineBox = await page.locator('#negative h2').boundingBox();
+  for (let step = 0; step < 4; step++) {
+    await page.mouse.move(headlineBox.x + 10 + step * 20, headlineBox.y + 10);
+    await getSnapshot();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  assert.ok(await page.evaluate(() => globalThis.__hoverMoves >= 4));
+  assert.equal(await page.evaluate(() => globalThis.__hoverRewrites), 0);
+  for (const host of ['runner', 'good-news'])
+    assert.equal(
+      await page
+        .frameLocator(`[data-mewnich-${host}-host] iframe`)
+        .locator('body')
+        .evaluate(() => globalThis.__hiddenByHover),
+      false,
+    );
+  await page.evaluate(() => globalThis.__cleanupHover());
+  await popup.evaluate(() => document.querySelector('#highlight').click());
+
+  // Image replacement is independent of detection and the existing widget frames.
+  await popup.evaluate(() => document.querySelector('#replace-images').click());
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#negative img').getAttribute('src') ===
+      '/photo.svg?lazy',
+  );
+  assert.equal((await getSnapshot()).flaggedPassages, 2);
+  assert.equal((await getSnapshot()).replacedImages, 0);
+  assert.equal(
+    await gameFrame.locator('body').evaluate(() => globalThis.__mewnichSession),
+    'preserved',
+  );
+  await popup.reload();
+  await page.bringToFront();
+  await expectCount(2);
+  assert.equal(await popup.locator('#replace-images').isChecked(), false);
+  await popup.evaluate(() => document.querySelector('#replace-images').click());
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#negative img')
+      .getAttribute('src')
+      .includes('/replacements/'),
+  );
+  assert.equal(
+    await page.locator('#negative img').getAttribute('src'),
+    selectedPhoto,
+  );
   await page.evaluate(() =>
     document.querySelector('#calm').scrollIntoView({ block: 'start' }),
   );
@@ -498,6 +615,14 @@ try {
     () => !document.querySelector('[data-mewnich-runner-host]'),
   );
   const newsFrame = page.frameLocator('[data-mewnich-good-news-host] iframe');
+  await newsFrame.locator('#next-btn').evaluate((button) => {
+    if (
+      !document
+        .querySelector('#story-link')
+        .textContent.startsWith('Community volunteers')
+    )
+      button.click();
+  });
   await newsFrame
     .locator('#story-link')
     .filter({ hasText: 'Community volunteers' })
@@ -505,23 +630,172 @@ try {
   await newsFrame.locator('.homer-avatar').evaluate((image) => image.decode());
   const animated = await newsFrame.locator('#next-btn').evaluate((button) => {
     button.click();
+    const link = document.querySelector('#story-link');
     return {
-      title: document.querySelector('#story-link').textContent,
-      accessibleTitle: document
-        .querySelector('#story-link')
-        .getAttribute('aria-label'),
+      title: link.textContent,
+      accessibleTitle: link.getAttribute('aria-label'),
+      visibleWords: link.querySelectorAll('.is-visible').length,
+      headlineWords: link.querySelectorAll('.story-word').length,
+      summaryWords: document.querySelectorAll('#story-summary .story-word')
+        .length,
+      visibleSummaryWords: document.querySelectorAll(
+        '#story-summary .is-visible',
+      ).length,
+      totalWords: document.querySelectorAll('.story-word').length,
+      height: link.getBoundingClientRect().height,
       talking: document
         .querySelector('.scene')
         .classList.contains('is-talking'),
     };
   });
   assert.equal(animated.talking, true);
-  assert.notEqual(animated.title, animated.accessibleTitle);
+  assert.equal(animated.title, animated.accessibleTitle);
+  assert.ok(
+    animated.visibleWords > 0 && animated.visibleWords < animated.totalWords,
+  );
+  assert.equal(animated.visibleSummaryWords, 0);
+  await newsFrame
+    .locator('#story-summary .story-word.is-visible')
+    .first()
+    .waitFor();
+  const revealingSummary = await newsFrame
+    .locator('#story-summary')
+    .evaluate((summary) => ({
+      visible: summary.querySelectorAll('.is-visible').length,
+      headline: document.querySelectorAll('#story-link .is-visible').length,
+      talking: document
+        .querySelector('.scene')
+        .classList.contains('is-talking'),
+    }));
+  assert.ok(
+    revealingSummary.visible > 0 &&
+      revealingSummary.visible < animated.summaryWords,
+  );
+  assert.equal(revealingSummary.headline, animated.headlineWords);
+  assert.equal(revealingSummary.talking, true);
+  await newsFrame.locator('.scene:not(.is-talking)').waitFor();
+  const feedCountBeforeReturning = await worker.evaluate(
+    () => globalThis.__mewnichFeedRequests.length,
+  );
+  await page.evaluate(() => document.querySelector('#calm').scrollIntoView());
+  await page
+    .locator('[data-mewnich-good-news-host]')
+    .waitFor({ state: 'hidden' });
+  await page.evaluate(() =>
+    document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
+  );
+  await page.locator('[data-mewnich-good-news-host]').waitFor();
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Community volunteers' })
+    .waitFor();
+  const returned = await newsFrame.locator('#story-link').evaluate((link) => ({
+    title: link.textContent,
+    visible: document.querySelectorAll('.story-word.is-visible').length,
+    total: document.querySelectorAll('.story-word').length,
+    talking: document.querySelector('.scene').classList.contains('is-talking'),
+  }));
+  assert.notEqual(returned.title, animated.title);
+  assert.equal(returned.talking, true);
+  assert.ok(returned.visible > 0 && returned.visible < returned.total);
+  // A repeated "visible" message must not select yet another story or restart it.
+  await page.evaluate(() => {
+    const frame = document
+      .querySelector('[data-mewnich-good-news-host]')
+      .shadowRoot.querySelector('iframe');
+    frame.contentWindow.postMessage(
+      { type: 'mewnich:widget-visibility', visible: true },
+      '*',
+    );
+    frame.contentWindow.postMessage(
+      { type: 'mewnich:widget-visibility', visible: true },
+      '*',
+    );
+  });
+  assert.equal(
+    await newsFrame.locator('#story-link').textContent(),
+    returned.title,
+  );
+  assert.ok(
+    (await newsFrame.locator('.story-word.is-visible').count()) >=
+      returned.visible,
+  );
+  // Returning during an unfinished reveal also switches stories and starts again.
+  await page.evaluate(() => document.querySelector('#calm').scrollIntoView());
+  await page
+    .locator('[data-mewnich-good-news-host]')
+    .waitFor({ state: 'hidden' });
+  await page.evaluate(() =>
+    document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
+  );
+  await page.locator('[data-mewnich-good-news-host]').waitFor();
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Solar panels' })
+    .waitFor();
+  assert.equal(
+    await newsFrame.locator('#story-link').textContent(),
+    animated.title,
+  );
+  assert.ok(
+    (await newsFrame.locator('.story-word.is-visible').count()) <
+      animated.totalWords,
+  );
+  assert.equal(
+    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
+    feedCountBeforeReturning,
+  );
   await newsFrame.locator('#character').click();
   assert.equal(
     await newsFrame.locator('#story-link').textContent(),
     animated.accessibleTitle,
   );
+  assert.equal(
+    await newsFrame.locator('.story-word.is-visible').count(),
+    animated.totalWords,
+  );
+  assert.equal(
+    await newsFrame
+      .locator('#story-link')
+      .evaluate((link) => link.getBoundingClientRect().height),
+    animated.height,
+  );
+  assert.ok(
+    await newsFrame
+      .locator('#story-summary')
+      .evaluate(
+        (element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize) >= 14,
+      ),
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.locator('[data-mewnich-good-news-host]').waitFor();
+  const narrowCopy = await newsFrame.locator('.copy').evaluate((copy) => {
+    const title = document.querySelector('#story-link');
+    return {
+      height: copy.clientHeight,
+      overflowsHorizontally: copy.scrollWidth > copy.clientWidth + 1,
+      titleSize: Number.parseFloat(getComputedStyle(title).fontSize),
+      startsInside:
+        title.getBoundingClientRect().top >=
+        copy.getBoundingClientRect().top - 1,
+    };
+  });
+  assert.ok(narrowCopy.height > 0 && narrowCopy.startsInside);
+  assert.equal(narrowCopy.overflowsHorizontally, false);
+  assert.ok(narrowCopy.titleSize >= 17);
+  assert.ok(
+    await newsFrame.locator('#read-more-link').evaluate((link) => {
+      const rect = link.getBoundingClientRect();
+      const footer = document.querySelector('footer').getBoundingClientRect();
+      return rect.top >= footer.top && rect.bottom <= footer.bottom + 1;
+    }),
+  );
+  if (process.env.NARROW_SCREENSHOT_PATH)
+    await page
+      .locator('[data-mewnich-good-news-host]')
+      .screenshot({ path: process.env.NARROW_SCREENSHOT_PATH });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await newsFrame.locator('#next-btn').click();
   assert.equal(
@@ -534,6 +808,49 @@ try {
     .locator('#story-link')
     .filter({ hasText: 'Community volunteers' })
     .waitFor();
+  // Headless Chrome keeps background tabs visible. Simulate document events
+  // arriving before the parent's messages: together they must advance once.
+  await newsFrame.locator('body').evaluate(() => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: false,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.ok(
+    (await newsFrame.locator('#story-link').textContent()).startsWith(
+      'Community volunteers',
+    ),
+  );
+  await page.evaluate(() => {
+    const frame = document
+      .querySelector('[data-mewnich-good-news-host]')
+      .shadowRoot.querySelector('iframe');
+    frame.contentWindow.postMessage(
+      { type: 'mewnich:widget-visibility', visible: false },
+      '*',
+    );
+    frame.contentWindow.postMessage(
+      { type: 'mewnich:widget-visibility', visible: true },
+      '*',
+    );
+  });
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Solar panels' })
+    .waitFor();
+  assert.equal(
+    await newsFrame.locator('.story-word.is-visible').count(),
+    await newsFrame.locator('.story-word').count(),
+  );
+  await newsFrame.locator('body').evaluate(() => {
+    delete document.hidden;
+  });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await worker.evaluate(() => {
     globalThis.__mewnichFeedsOffline = true;
@@ -597,6 +914,295 @@ try {
       path: process.env.SCREENSHOT_PATH,
     });
   }
+
+  // Google can challenge automated live browsers. Exercise its URL-specific
+  // handling with authored result markup and no request to Google's servers.
+  const searchHtml = (
+    await readFile(
+      new URL('../tests/fixtures/search.html', import.meta.url),
+      'utf8',
+    )
+  ).replaceAll('src="/photo.svg', `src="${origin}/photo.svg`);
+  await page.route(searchFixtureUrl, (route) =>
+    route.fulfill({ contentType: 'text/html', body: searchHtml }),
+  );
+  await worker.evaluate(async () => {
+    globalThis.__mewnichFeedsOffline = false;
+    await chrome.storage.local.set({
+      showGoodNews: true,
+      showMiniGame: true,
+      replaceImages: true,
+    });
+  });
+  await page.goto(searchFixtureUrl);
+  await page.bringToFront();
+  await waitForMode('rules');
+  await expectCount(2);
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  await page.waitForFunction(
+    () => document.querySelector('#harm-en .thumbnail').complete,
+  );
+  assert.ok(
+    (await page.locator('#harm-en .thumbnail').getAttribute('src')).includes(
+      '/replacements/',
+    ),
+  );
+  assert.equal(
+    await page.locator('.favicon').getAttribute('src'),
+    `${origin}/photo.svg?favicon`,
+  );
+  assert.equal(
+    await page.locator('#recovery-en img').getAttribute('src'),
+    `${origin}/photo.svg?recovery-en`,
+  );
+  assert.equal(
+    await page.locator('#recovery-de img').getAttribute('src'),
+    `${origin}/photo.svg?recovery-de`,
+  );
+  await page.locator('[data-mewnich-good-news-host]').waitFor();
+  await popup.evaluate(() => document.querySelector('#highlight').click());
+  await page.locator('#harm-en h3[data-mewnich-distressing]').waitFor();
+  assert.equal(
+    await page.locator('aside[data-mewnich-distressing]').count(),
+    0,
+  );
+  await page.evaluate(() => {
+    const result = document.querySelector('#recovery-en').cloneNode(true);
+    result.id = 'new-search-result';
+    result.querySelector('h3').textContent =
+      'A powerful earthquake strikes the coast';
+    document.querySelector('#rso').append(result);
+  });
+  await expectCount(3);
+  assert.equal((await getSnapshot()).replacedImages, 3);
+  await worker.evaluate(() =>
+    chrome.storage.local.set({ replaceImages: false }),
+  );
+  await page.waitForFunction(
+    () =>
+      ![...document.images].some((image) =>
+        image.src.includes('/replacements/'),
+      ),
+  );
+  assert.equal((await getSnapshot()).flaggedPassages, 3);
+  console.log(
+    'Search layout passed: English/German results, complete snippets, favicons untouched, queries excluded, new results detected, and optional photo restoration.',
+  );
+
+  // Start below the lazy-load threshold: no original image dimensions are
+  // available when replacement begins. The site reserves space with padding.
+  const imageCheckUrl = `${origin}/image-frame-check`;
+  let originalLoads = 0;
+  let releaseOriginal;
+  const originalReady = new Promise((resolve) => {
+    releaseOriginal = resolve;
+  });
+  await page.route(`${origin}/wide-original.svg`, async (route) => {
+    originalLoads++;
+    await originalReady;
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="560"><rect width="1280" height="560" fill="#a8c8b0"/></svg>',
+    });
+  });
+  await page.route(imageCheckUrl, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html lang="en"><style>
+        body { margin:16px; font:18px system-ui; }
+        article { max-width:1024px; margin:300vh auto 32px; }
+        picture { display:block; position:relative; padding-top:43.75%; }
+        picture img { position:absolute; inset:0; width:100%; height:auto; }
+        @media(max-width:600px) { picture { padding-top:75%; } }
+      </style><header id="site-header" hidden style="position:sticky;top:0;height:80px;background:#122039;z-index:1000">Site navigation</header>
+        <article id="frame-card"><a href="/should-not-navigate">
+        <picture><source srcset="/wide-original.svg"><img loading="lazy" src="/wide-original.svg" alt="Original wide image"></picture>
+        <h2>Three killed in a city centre shooting</h2></a></article>
+        <article id="other-card"><img src="/photo.svg" width="300" height="160"><h2>A fatal crash closes the road</h2></article></html>`,
+    }),
+  );
+  await worker.evaluate(() =>
+    chrome.storage.local.set({ replaceImages: true }),
+  );
+  await page.goto(imageCheckUrl);
+  await page.bringToFront();
+  await expectCount(2);
+  await page.waitForFunction(() =>
+    document.querySelector('#frame-card img').src.includes('/replacements/'),
+  );
+  assert.equal(originalLoads, 0);
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  for (const width of [1280, 390, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('#frame-card img').scrollIntoViewIfNeeded();
+    // Scrolling schedules lazy loading; decode() before that request starts can
+    // reject even for a valid photo. Require a successfully loaded replacement.
+    await page.waitForFunction(() => {
+      const image = document.querySelector('#frame-card img');
+      return (
+        image.complete &&
+        image.naturalWidth > 0 &&
+        image.currentSrc.includes('/replacements/')
+      );
+    });
+    const geometry = await page.locator('#frame-card').evaluate((card) => {
+      const image = card.querySelector('img').getBoundingClientRect();
+      const frame = card.querySelector('picture').getBoundingClientRect();
+      const heading = card.querySelector('h2').getBoundingClientRect();
+      return {
+        width: Math.abs(image.width - frame.width),
+        height: Math.abs(image.height - frame.height),
+        overlaps: image.bottom > heading.top + 1,
+      };
+    });
+    assert.ok(geometry.width < 1 && geometry.height < 1);
+    assert.equal(geometry.overlaps, false);
+  }
+  const imageBadge = page.locator('[data-mewnich-image-control]').first();
+  await imageBadge.waitFor();
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😺');
+  const selectedReplacement = await page
+    .locator('#frame-card img')
+    .getAttribute('src');
+  // A transparent media-player click layer must not hide the cat; site headers,
+  // fixed overlays, and clipping must. Cover only the top edge to catch checks
+  // that would otherwise miss partial overlap by testing just the center.
+  await page.evaluate(() => {
+    const player = document.createElement('div');
+    player.id = 'transparent-player';
+    player.style.cssText = 'position:absolute;inset:0';
+    document.querySelector('#frame-card picture').append(player);
+    document.querySelector('#site-header').hidden = false;
+  });
+  const positionImage = (top) =>
+    page
+      .locator('#frame-card img')
+      .evaluate(
+        (image, top) =>
+          window.scrollBy(0, image.getBoundingClientRect().top - top),
+        top,
+      );
+  await positionImage(60);
+  await imageBadge.waitFor({ state: 'hidden' });
+  await page.locator('#site-header').evaluate((header) => {
+    header.style.transform = 'translateY(-100%)';
+  });
+  await imageBadge.waitFor();
+  await page.locator('#site-header').evaluate((header) => {
+    header.style.transform = '';
+  });
+  await imageBadge.waitFor({ state: 'hidden' });
+  await positionImage(140);
+  await imageBadge.waitFor();
+  await page.evaluate(() => {
+    const image = document
+      .querySelector('#frame-card img')
+      .getBoundingClientRect();
+    const overlay = document.createElement('div');
+    overlay.id = 'site-overlay';
+    overlay.style.cssText = `position:fixed;left:${image.left}px;top:${image.top}px;width:80px;height:80px;background:#122039;z-index:2000`;
+    document.body.append(overlay);
+  });
+  await imageBadge.waitFor({ state: 'hidden' });
+  await page.locator('#site-overlay').evaluate((overlay) => overlay.remove());
+  await imageBadge.waitFor();
+  await page.locator('#frame-card picture').evaluate((frame) => {
+    frame.style.clipPath = 'inset(80px 0 0)';
+  });
+  await imageBadge.waitFor({ state: 'hidden' });
+  await page.locator('#frame-card picture').evaluate((frame) => {
+    frame.style.clipPath = '';
+  });
+  await imageBadge.waitFor();
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😺');
+  const imageBox = await page.locator('#frame-card img').boundingBox();
+  const badgeBox = await imageBadge.locator('button').boundingBox();
+  assert.ok(Math.abs(badgeBox.x - imageBox.x - 6) < 1);
+  assert.ok(Math.abs(badgeBox.y - imageBox.y - 6) < 1);
+  await imageBadge.getByRole('button', { name: 'Show original image' }).click();
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😿');
+  assert.equal(
+    await imageBadge
+      .locator('button')
+      .evaluate((button) => button === button.getRootNode().activeElement),
+    true,
+  );
+  assert.equal(page.url(), imageCheckUrl);
+  assert.equal(
+    await page.locator('#frame-card img').getAttribute('src'),
+    '/wide-original.svg',
+  );
+  assert.equal(
+    await page.locator('#frame-card source').getAttribute('srcset'),
+    '/wide-original.svg',
+  );
+  // The browser still paints the old cat while the original request is held.
+  // It must stay inside its frame rather than expanding to its natural ratio.
+  assert.equal(
+    await page.locator('#frame-card img').evaluate((image) => image.complete),
+    false,
+  );
+  const pendingSize = await page.locator('#frame-card img').boundingBox();
+  assert.ok(Math.abs(pendingSize.width - imageBox.width) < 1);
+  assert.ok(Math.abs(pendingSize.height - imageBox.height) < 1);
+  assert.equal(
+    await page
+      .locator('#frame-card img')
+      .evaluate((image) => image.style.objectFit),
+    'cover',
+  );
+  releaseOriginal();
+  await page.waitForFunction(() => {
+    const image = document.querySelector('#frame-card img');
+    return (
+      image.complete &&
+      image.currentSrc.includes('/wide-original.svg') &&
+      image.getAttribute('style') === null
+    );
+  });
+  assert.equal(
+    await page.locator('#frame-card img').getAttribute('style'),
+    null,
+  );
+  assert.equal((await getSnapshot()).replacedImages, 1);
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
+    await chrome.tabs.sendMessage(tab.id, { type: 'mewnich:rescan' });
+    await chrome.storage.local.set({ enabled: false });
+  });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-mewnich-image-control]'),
+  );
+  await worker.evaluate(() => chrome.storage.local.set({ enabled: true }));
+  await expectCount(2);
+  assert.equal((await getSnapshot()).replacedImages, 1);
+  assert.equal(
+    await page.locator('#frame-card img').getAttribute('src'),
+    '/wide-original.svg',
+  );
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😿');
+  const replaceButton = imageBadge.getByRole('button', {
+    name: 'Show replacement image',
+  });
+  await replaceButton.waitFor();
+  await replaceButton.press('Enter');
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😺');
+  assert.equal(
+    await page.locator('#frame-card img').getAttribute('src'),
+    selectedReplacement,
+  );
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  assert.equal(page.url(), imageCheckUrl);
+  await imageBadge.getByRole('button', { name: 'Show original image' }).click();
+  assert.equal(await imageBadge.locator('.cat').textContent(), '😿');
+  assert.equal((await getSnapshot()).replacedImages, 1);
+  console.log(
+    'Image controls passed: happy/sad cat toggles, mouse/keyboard switching without navigation, sticky/fixed overlay and clipping visibility, transparent media layers, persistent choices, stable loading, and responsive frames.',
+  );
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
   console.log(

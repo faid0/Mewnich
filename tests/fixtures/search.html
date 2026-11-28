@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Search results layout fixture</title>
+    <style>
+      body {
+        max-width: 900px;
+        margin: 40px auto;
+        font: 17px/1.5 system-ui;
+      }
+      .MjjYud {
+        margin: 28px 0;
+        padding: 16px;
+        border: 1px solid #ddd;
+      }
+      .layout {
+        display: contents;
+      }
+      .thumbnail {
+        width: 180px;
+        height: 110px;
+        object-fit: cover;
+      }
+      .favicon {
+        width: 16px;
+        height: 16px;
+      }
+      h3 {
+        margin: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Authored regression markup, not a downloaded Google results page. -->
+    <form role="search"><textarea>murder war earthquake</textarea></form>
+    <p>Suggested query: three killed in a shooting</p>
+    <div id="search">
+      <div id="rso" class="layout">
+        <div class="MjjYud" id="harm-en" lang="en">
+          <div>
+            <div>
+              <div>
+                <a href="https://news.example/shooting">
+                  <img
+                    class="favicon"
+                    src="/photo.svg?favicon"
+                    width="16"
+                    height="16"
+                    alt="Publisher icon"
+                  />
+                  <h3><span>Three killed</span> in a city centre shooting</h3>
+                </a>
+              </div>
+            </div>
+          </div>
+          <div class="layout">
+            <div><span>Police investigate the incident.</span></div>
+          </div>
+          <img
+            class="thumbnail"
+            src="/photo.svg?harm-en"
+            width="180"
+            height="110"
+            alt="News photograph"
+          />
+        </div>
+        <div class="MjjYud" id="recovery-en" lang="en">
+          <a href="https://news.example/recovery"
+            ><h3>Cancer patient celebrates her recovery</h3></a
+          >
+          <div>She is back home with her family.</div>
+          <img
+            class="thumbnail"
+            src="/photo.svg?recovery-en"
+            width="180"
+            height="110"
+            alt="Recovery photograph"
+          />
+        </div>
+        <div class="MjjYud" id="harm-de" lang="de">
+          <div>
+            <div>
+              <a href="https://news.example/unfall"
+                ><h3>Drei Menschen bei einem Verkehrsunfall getötet</h3></a
+              >
+            </div>
+          </div>
+          <div>Die Polizei untersucht den Unfall.</div>
+          <img
+            class="thumbnail"
+            src="/photo.svg?harm-de"
+            width="180"
+            height="110"
+            alt="Foto zum Bericht"
+          />
+        </div>
+        <div class="MjjYud" id="recovery-de" lang="de">
+          <a href="https://news.example/genesung"
+            ><h3>Krebspatientin feiert ihre Genesung</h3></a
+          >
+          <div>
+            Nach der Behandlung ist sie wieder gesund und kehrt nach Hause
+            zurück.
+          </div>
+          <img
+            class="thumbnail"
+            src="/photo.svg?recovery-de"
+            width="180"
+            height="110"
+            alt="Foto zur Genesung"
+          />
+        </div>
+      </div>
+    </div>
+    <aside>A fatal crash. Suggested searches are not result snippets.</aside>
+  </body>
+</html>

@@ -1,11 +1,15 @@
 import { maxTextLength, type TextInput } from '../shared/classification.ts';
+import {
+  headingSelector,
+  isReadableElement,
+  isStoryHeading,
+  pageContentRoot,
+} from './page-layout.ts';
 
 const blockSelector =
   'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,th,td,dt,dd,summary,[role="heading"],[itemprop="headline"],div,section,article,main,body';
-const headingSelector =
-  'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"]';
 export const alwaysExcludedSelector =
-  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,nav,pre,code,[role="navigation"],[data-mewnich-widget]';
+  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,form,nav,pre,code,[role="navigation"],[role="search"],[data-mewnich-widget],[data-mewnich-image-control]';
 const excludedSelector = `${alwaysExcludedSelector},[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"])`;
 const maxNodes = 20000;
 const maxPassages = 1500;
@@ -86,30 +90,23 @@ export function extractPageText(document: Document): ExtractedPage {
   const page: ExtractedPage = { units: [], limited: false };
   let extractedChunks = 0;
   const window = document.defaultView;
-  if (!document.body || !window) return page;
+  const root = pageContentRoot(document);
+  if (!root || !window) return page;
 
   const partsByElement = new Map<Element, string[]>();
   function readable(element: Element) {
-    if (element.matches(excludedSelector)) return false;
-    if (typeof element.checkVisibility === 'function') {
-      return element.checkVisibility({
-        checkOpacity: true,
-        checkVisibilityCSS: true,
-      });
-    }
-    const style = window!.getComputedStyle(element);
-    return (
-      style.display !== 'none' &&
-      style.visibility !== 'hidden' &&
-      style.visibility !== 'collapse' &&
-      style.opacity !== '0' &&
-      style.contentVisibility !== 'hidden'
-    );
+    return !element.matches(excludedSelector) && isReadableElement(element);
   }
-  if (!readable(document.documentElement)) return page;
+  // A scoped results root must still respect hidden/editable ancestors.
+  for (
+    let ancestor = root.parentElement;
+    ancestor;
+    ancestor = ancestor.parentElement
+  )
+    if (!readable(ancestor)) return page;
 
   // Explicit traversal also counts rejected nodes toward the work limit.
-  let node: Node | null = document.body;
+  let node: Node | null = root;
   let visited = 0;
   let collected = 0;
   while (node) {
@@ -134,9 +131,8 @@ export function extractPageText(document: Document): ExtractedPage {
     }
     if (accepted && node.firstChild) node = node.firstChild;
     else {
-      while (node !== document.body && !node.nextSibling)
-        node = node.parentNode!;
-      node = node === document.body ? null : node.nextSibling;
+      while (node !== root && !node.nextSibling) node = node.parentNode!;
+      node = node === root ? null : node.nextSibling;
     }
   }
 
@@ -148,7 +144,7 @@ export function extractPageText(document: Document): ExtractedPage {
       element,
       text,
       language: element.closest('[lang]')?.getAttribute('lang') ?? '',
-      heading: element.matches(headingSelector),
+      heading: element.matches(headingSelector) && isStoryHeading(element),
     });
   }
 
@@ -188,17 +184,21 @@ export function extractPageText(document: Document): ExtractedPage {
     let container = heading.element.parentElement;
     for (
       let depth = 0;
-      container && depth < 5 && !container.matches('body,html,main,nav');
+      container &&
+      container !== root &&
+      depth < 8 &&
+      !container.matches('body,html,main,nav');
       depth++, container = container.parentElement
     ) {
       candidateContainers.add(container);
+      if (container.matches('article,[role="article"],li')) break;
     }
   }
   const blocksByContainer = new Map<Element, TextBlock[]>();
   for (const block of blocks) {
     for (
       let ancestor: Element | null = block.element;
-      ancestor && ancestor !== document.body;
+      ancestor && ancestor !== root;
       ancestor = ancestor.parentElement
     ) {
       if (!candidateContainers.has(ancestor)) continue;
@@ -216,7 +216,7 @@ export function extractPageText(document: Document): ExtractedPage {
     let selected: TextBlock[] = [heading];
     for (
       let depth = 0;
-      container && depth < 5;
+      container && container !== root && depth < 8;
       depth++, container = container.parentElement
     ) {
       if (container.matches('body,html,main,nav')) break;
@@ -241,6 +241,7 @@ export function extractPageText(document: Document): ExtractedPage {
         selected = combined;
         break;
       }
+      if (container.matches('article,[role="article"],li')) break;
     }
     for (const block of selected) used.add(block);
     addUnit(selected.map((block) => block.text).join('\n'), selected);

@@ -16,67 +16,123 @@ const readMoreEl =
 const nextBtn = document.querySelector<HTMLButtonElement>('#next-btn')!;
 const refreshBtn = document.querySelector<HTMLButtonElement>('#refresh-btn')!;
 const scene = document.querySelector<HTMLElement>('.scene')!;
+const copy = document.querySelector<HTMLElement>('.copy')!;
 const character = document.querySelector<HTMLButtonElement>('#character')!;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let headlineFrame = 0;
-let fullHeadline = '';
-let widgetVisible = !document.hidden;
+let revealTimer: number | undefined;
+let words: HTMLSpanElement[] = [];
+let nextWord = 0;
+let headlineWordCount = 0;
+let revealing = false;
+let widgetVisible = window.parent === window;
+let wasVisible = widgetVisible && !document.hidden;
+let storyWasShown = false;
+let stories: GoodNewsStory[] = [];
+let currentIndex = 0;
+let stale = false;
 
-function finishHeadline() {
-  cancelAnimationFrame(headlineFrame);
-  linkEl.textContent = fullHeadline;
+function finishStory() {
+  window.clearTimeout(revealTimer);
+  revealing = false;
+  for (const word of words) word.classList.add('is-visible');
   scene.classList.remove('is-talking');
 }
 
-function revealHeadline(headline: string) {
-  cancelAnimationFrame(headlineFrame);
-  fullHeadline = headline;
-  linkEl.setAttribute('aria-label', headline);
-  if (reducedMotion.matches || document.hidden || !widgetVisible) {
-    finishHeadline();
+function revealNextWord() {
+  window.clearTimeout(revealTimer);
+  if (!revealing || document.hidden || !widgetVisible) {
+    scene.classList.remove('is-talking');
     return;
   }
-  const words = headline.match(/\S+\s*/gu) ?? [headline];
-  const start = performance.now();
-  const delay = Math.min(95, 1600 / words.length);
   scene.classList.add('is-talking');
-  function frame(now: number) {
-    const count = Math.min(words.length, 1 + Math.floor((now - start) / delay));
-    linkEl.textContent = words.slice(0, count).join('');
-    if (count === words.length) finishHeadline();
-    else headlineFrame = requestAnimationFrame(frame);
+  const word = words[nextWord++];
+  if (!word) {
+    finishStory();
+    return;
   }
-  frame(start);
+  word.classList.add('is-visible');
+  const pace = Math.max(55, Math.min(115, 2600 / words.length));
+  const pause = /[.!?][”"')]*$/u.test(word.textContent ?? '')
+    ? 240
+    : /[,;:][”"')]*$/u.test(word.textContent ?? '')
+      ? 120
+      : 0;
+  const betweenParagraphs = nextWord === headlineWordCount ? 220 : 0;
+  revealTimer = window.setTimeout(
+    revealNextWord,
+    pace + Math.max(pause, betweenParagraphs),
+  );
 }
-character.addEventListener('click', finishHeadline);
-reducedMotion.addEventListener('change', finishHeadline);
+
+function setWords(element: HTMLElement, text: string) {
+  const spans = (text.match(/\S+/gu) ?? []).map((text) => {
+    const word = document.createElement('span');
+    word.className = 'story-word';
+    word.textContent = text;
+    return word;
+  });
+  element.replaceChildren(
+    ...spans.flatMap((word, i) => (i ? [' ', word] : [word])),
+  );
+  return spans;
+}
+
+function revealStory(headline: string, summary: string) {
+  window.clearTimeout(revealTimer);
+  linkEl.setAttribute('aria-label', headline);
+  // Reserve both paragraphs' space so lines never jump while revealing.
+  const headlineWords = setWords(linkEl, headline);
+  headlineWordCount = headlineWords.length;
+  words = [...headlineWords, ...setWords(summaryEl, summary)];
+  copy.scrollTop = 0;
+  nextWord = 0;
+  revealing = true;
+  if (reducedMotion.matches) finishStory();
+  else revealNextWord();
+}
+character.addEventListener('click', finishStory);
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) finishStory();
+});
+
+function syncVisibility(advanceOnReturn = false) {
+  const visible = widgetVisible && !document.hidden;
+  const advance =
+    advanceOnReturn && widgetVisible && storyWasShown && stories.length > 0;
+  if (visible === wasVisible && !advance) return;
+  wasVisible = visible;
+  if (advance) nextStory();
+  else {
+    if (visible && stories.length) storyWasShown = true;
+    revealNextWord();
+  }
+}
+// Embedded cards follow the parent's transitions. The document event only
+// pauses/resumes them, so one tab return cannot select two different stories.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) finishHeadline();
+  syncVisibility(window.parent === window && !document.hidden);
 });
 window.addEventListener('message', (event) => {
   if (
     event.source !== window.parent ||
     event.data?.type !== 'mewnich:widget-visibility' ||
-    typeof event.data.visible !== 'boolean'
+    typeof event.data.visible !== 'boolean' ||
+    widgetVisible === event.data.visible
   )
     return;
   widgetVisible = event.data.visible;
-  if (!widgetVisible) finishHeadline();
+  syncVisibility(widgetVisible);
 });
-
-let stories: GoodNewsStory[] = [];
-let currentIndex = 0;
-let stale = false;
 
 function renderCurrentStory() {
   const story = stories[currentIndex];
   if (!story) return;
 
   sourceEl.textContent = `${stale ? 'Cached · ' : ''}${story.source} · ${currentIndex + 1}/${stories.length}`;
-  revealHeadline(story.title);
+  revealStory(story.title, formatSummarySentences(story.summary, 1, 140));
   linkEl.href = story.url;
   readMoreEl.href = story.url;
-  summaryEl.textContent = formatSummarySentences(story.summary, 1, 140);
+  storyWasShown = widgetVisible && !document.hidden;
   nextBtn.disabled = stories.length <= 1;
 }
 
@@ -84,12 +140,15 @@ function applyPayload(payload: GoodNewsPayload) {
   stories = payload.stories;
   stale = payload.stale === true;
   currentIndex = 0;
+  storyWasShown = false;
   linkEl.removeAttribute('href');
   readMoreEl.hidden = !stories.length;
   if (!stories.length) {
     sourceEl.textContent = 'Good news with Homer';
-    revealHeadline('Fresh stories are unavailable right now.');
-    summaryEl.textContent = 'Try refreshing in a moment.';
+    revealStory(
+      'Fresh stories are unavailable right now.',
+      'Try refreshing in a moment.',
+    );
     nextBtn.disabled = true;
     return;
   }
@@ -122,11 +181,12 @@ async function loadGoodNews(forceRefresh = false) {
   });
 }
 
-nextBtn.addEventListener('click', () => {
-  if (stories.length <= 1) return;
+function nextStory() {
+  if (!stories.length) return;
   currentIndex = (currentIndex + 1) % stories.length;
   renderCurrentStory();
-});
+}
+nextBtn.addEventListener('click', nextStory);
 
 refreshBtn.addEventListener('click', () => {
   void loadGoodNews(true);

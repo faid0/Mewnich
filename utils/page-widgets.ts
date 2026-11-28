@@ -233,8 +233,8 @@ export function createPageWidgets(document: Document) {
             title: 'Homer Good News',
             iframePath: '/good-news.html',
             readyMessageType: 'mewnich-good-news-ready',
-            width: 396,
-            height: 210,
+            width: 440,
+            height: 272,
           },
           () => {
             newsDismissed = true;

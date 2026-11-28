@@ -12,6 +12,7 @@ import {
   detectorMode,
   showGoodNews,
   showMiniGame,
+  replaceImages,
 } from '../../utils/settings';
 import { isDetectorMode, type DetectorMode } from '../../shared/model-messages';
 import encoder from '../../model/encoder.json';
@@ -38,6 +39,8 @@ const modeDescription =
   document.querySelector<HTMLParagraphElement>('#mode-description')!;
 const newsToggle = document.querySelector<HTMLInputElement>('#show-good-news')!;
 const gameToggle = document.querySelector<HTMLInputElement>('#show-mini-game')!;
+const imagesToggle =
+  document.querySelector<HTMLInputElement>('#replace-images')!;
 const imageSummary =
   document.querySelector<HTMLParagraphElement>('#image-summary')!;
 
@@ -142,7 +145,9 @@ function renderDetection(value: DetectionSnapshot) {
   const images = value.replacedImages ?? 0;
   setText(
     imageSummary,
-    `${images} image${images === 1 ? '' : 's'} replaced with a calmer photo`,
+    imagesToggle.checked
+      ? `${images} image${images === 1 ? '' : 's'} replaced with a calmer photo`
+      : 'Original images · replacement off',
   );
   summary.classList.toggle('error', Boolean(value.error));
   rescanButton.disabled = value.scanning;
@@ -195,11 +200,12 @@ async function requestDetection(
 
 async function loadSettings() {
   try {
-    const [isEnabled, mode, news, game] = await Promise.all([
+    const [isEnabled, mode, news, game, images] = await Promise.all([
       enabled.getValue(),
       detectorMode.getValue(),
       showGoodNews.getValue(),
       showMiniGame.getValue(),
+      replaceImages.getValue(),
     ]);
     render(isEnabled);
     renderMode(isDetectorMode(mode) ? mode : 'rules');
@@ -207,7 +213,8 @@ async function loadSettings() {
     modeSelect.disabled = false;
     newsToggle.checked = news;
     gameToggle.checked = game;
-    newsToggle.disabled = gameToggle.disabled = false;
+    imagesToggle.checked = images;
+    newsToggle.disabled = gameToggle.disabled = imagesToggle.disabled = false;
     await requestDetection();
   } catch (error) {
     status.textContent = 'Could not load settings. Try reopening Mewnich.';
@@ -268,12 +275,14 @@ highlightButton.addEventListener('click', () => {
 for (const [input, setting] of [
   [newsToggle, showGoodNews],
   [gameToggle, showMiniGame],
+  [imagesToggle, replaceImages],
 ] as const) {
   input.addEventListener('change', async () => {
     const previous = !input.checked;
     input.disabled = true;
     try {
       await setting.setValue(input.checked);
+      await requestDetection();
     } catch {
       input.checked = previous;
       setText(status, 'Could not save. Please try again.');

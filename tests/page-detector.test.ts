@@ -12,6 +12,7 @@ import { createVisiblePassages } from '../utils/visible-passages.ts';
 const photos = replacementImages.map((image) => ({
   src: `https://extension.test${image.path}`,
   alt: image.alt,
+  objectPosition: image.objectPosition,
 }));
 const testPhoto = photos[0]!;
 
@@ -550,13 +551,153 @@ test('style/class jitter and excluded-subtree edits do not starve an in-flight s
   detector.setEnabled(true);
   document.querySelector('#nav-clock')!.textContent = '12:01';
   document.querySelector('#story')!.className = 'hovered';
+  document.querySelector('#story')!.append(document.createElement('span'));
   await Promise.resolve();
+  detector.getSnapshot();
   assert.equal(signal?.aborted, false);
   assert.equal(detector.mode, 'model');
   assert.equal(calls, 1);
   release();
   await Promise.resolve();
   assert.equal(detector.getSnapshot().flaggedPassages, 1);
+});
+
+test('cosmetic changes leave completed results and highlight attributes untouched', async (t) => {
+  const document = page(t, '<article><p>A fatal crash.</p></article>');
+  const published: number[] = [];
+  const detector = createPageDetector(document, {
+    onResults: (matches) => published.push(matches.length),
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  detector.setHighlights(true);
+  const highlightChanges: MutationRecord[] = [];
+  const observer = new document.defaultView!.MutationObserver((records) =>
+    highlightChanges.push(...records),
+  );
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-mewnich-distressing'],
+  });
+  t.after(() => observer.disconnect());
+  const article = document.querySelector('article')!;
+  article.classList.add('hovered');
+  article.style.transform = 'translateX(1px)';
+  const decoration = document.createElement('span');
+  article.append(decoration);
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().scanning, false);
+  decoration.remove();
+  article.classList.remove('hovered');
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(detector.getSnapshot().flaggedPassages, 1);
+  assert.deepEqual(published, [1]);
+  assert.equal(highlightChanges.length, 0);
+});
+
+test('an unrelated text update keeps confirmed images and highlights while the model runs', async (t) => {
+  const { assessText } = await import('../utils/news-classifier.ts');
+  const document = page(
+    t,
+    '<article><img src="original.jpg"><h2>A fatal crash.</h2></article>',
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  const published: number[] = [];
+  let hold = false;
+  let release: () => void = () => {};
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    onResults: (matches) => {
+      published.push(matches.length);
+      replacement.setMatches(matches.map((match) => match.elements));
+    },
+    classifyBatch: (inputs) => {
+      const results = inputs.map((input) =>
+        assessText(input.text, input.language),
+      );
+      return hold
+        ? new Promise((resolve) => (release = () => resolve(results)))
+        : Promise.resolve(results);
+    },
+  });
+  t.after(() => {
+    detector.dispose();
+    replacement.dispose();
+  });
+  detector.setEnabled(true);
+  await Promise.resolve();
+  detector.setHighlights(true);
+  hold = true;
+  const added = document.createElement('p');
+  added.textContent = 'A new library opens.';
+  document.body.append(added);
+  await Promise.resolve();
+  const checking = detector.getSnapshot();
+  assert.equal(checking.scanning, true);
+  assert.equal(checking.flaggedPassages, 1);
+  assert.equal(document.querySelector('img')!.src, testPhoto.src);
+  assert.equal(
+    document.querySelector('h2')!.getAttribute('data-mewnich-distressing'),
+    'true',
+  );
+  assert.deepEqual(published, [1]);
+  release();
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().scanning, false);
+  assert.deepEqual(published, [1, 1]);
+});
+
+test('class changes that really hide or reveal text still update detection', async (t) => {
+  const document = page(
+    t,
+    '<style>.closed { display: none }</style><article><p>A fatal crash.</p></article>',
+  );
+  const detector = createPageDetector(document);
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  detector.setHighlights(true);
+  const article = document.querySelector('article')!;
+  article.className = 'closed';
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 0);
+  assert.equal(document.querySelector('[data-mewnich-distressing]'), null);
+  article.className = '';
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 1);
+  assert.equal(
+    document.querySelectorAll('[data-mewnich-distressing]').length,
+    1,
+  );
+});
+
+test('a model response checks pending text edits before publishing', async (t) => {
+  const { assessText } = await import('../utils/news-classifier.ts');
+  const document = page(t, '<p>A fatal crash.</p>');
+  const published: number[] = [];
+  let release: () => void = () => {};
+  let first = true;
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    onResults: (matches) => published.push(matches.length),
+    classifyBatch: (inputs) => {
+      const results = inputs.map((input) =>
+        assessText(input.text, input.language),
+      );
+      if (!first) return Promise.resolve(results);
+      first = false;
+      return new Promise((resolve) => (release = () => resolve(results)));
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  document.querySelector('p')!.textContent = 'A community garden opens.';
+  await Promise.resolve();
+  release();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().scanning, false);
+  assert.deepEqual(published, [0]);
 });
 
 test('snippet anchoring prefers whole-word matches over substrings', (t) => {
@@ -645,6 +786,185 @@ test('removed and reinserted images retain their actual originals', async (t) =>
   assert.equal(image.getAttribute('src'), 'original.jpg');
 });
 
+test('cat toggles switch individual images and remember the choice across rescans and pause', async (t) => {
+  const document = page(
+    t,
+    '<article><a href="/story"><picture><source srcset="large.jpg"><img src="original.jpg" srcset="small.jpg" alt="Original" width="300" height="160" style="border-radius:8px"></picture><h2>A fatal crash.</h2></a></article><article><img src="other.jpg"><h2>Three killed in a shooting.</h2></article>',
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  const matches = [...document.querySelectorAll('h2')].map((heading) => [
+    heading,
+  ]);
+  replacement.setMatches(matches);
+  const image = document.querySelector('img')!;
+  const controls = () =>
+    document.querySelectorAll('[data-mewnich-image-control]');
+  assert.equal(controls().length, 2);
+  const button = controls()[0]!.shadowRoot!.querySelector('button')!;
+  assert.equal(button.textContent, '😺');
+  assert.equal(button.getAttribute('aria-label'), 'Show original image');
+  // A lazy-load update just before switching must also survive restoration.
+  image.setAttribute('src', 'latest.jpg');
+  await Promise.resolve();
+  let navigations = 0;
+  document.querySelector('a')!.addEventListener('click', () => navigations++);
+  button.click();
+  assert.equal(button.textContent, '😿');
+  assert.equal(button.getAttribute('aria-label'), 'Show replacement image');
+  assert.equal(navigations, 0);
+  assert.equal(replacement.count, 1);
+  assert.equal(image.getAttribute('src'), 'latest.jpg');
+  assert.equal(image.getAttribute('srcset'), 'small.jpg');
+  assert.equal(image.getAttribute('alt'), 'Original');
+  assert.equal(image.getAttribute('style'), 'border-radius:8px');
+  assert.equal(
+    document.querySelector('source')!.getAttribute('srcset'),
+    'large.jpg',
+  );
+  assert.equal(controls().length, 2);
+  assert.equal(controls()[0]!.shadowRoot!.querySelector('button'), button);
+  assert.equal(document.querySelectorAll('img')[1]!.src, testPhoto.src);
+  replacement.setMatches(matches);
+  replacement.setMatches([]);
+  assert.equal(controls().length, 0);
+  replacement.setMatches(matches);
+  await Promise.resolve();
+  assert.equal(image.getAttribute('src'), 'latest.jpg');
+  assert.equal(replacement.count, 1);
+  const resumedButton = controls()[0]!.shadowRoot!.querySelector('button')!;
+  assert.equal(resumedButton.textContent, '😿');
+  // Site updates while showing the original become the next saved original.
+  image.src = 'newer.jpg';
+  document.querySelector('source')!.setAttribute('srcset', 'newer-large.jpg');
+  image.style.borderRadius = '12px';
+  resumedButton.click();
+  assert.equal(image.getAttribute('src'), testPhoto.src);
+  assert.equal(replacement.count, 2);
+  assert.equal(resumedButton.textContent, '😺');
+  resumedButton.click();
+  assert.equal(image.getAttribute('src'), 'newer.jpg');
+  assert.equal(
+    document.querySelector('source')!.getAttribute('srcset'),
+    'newer-large.jpg',
+  );
+  assert.equal(image.style.borderRadius, '12px');
+  // Even when every image is original, its cat remains available to switch back.
+  controls()[1]!.shadowRoot!.querySelector('button')!.click();
+  assert.equal(replacement.count, 0);
+  assert.equal(controls().length, 2);
+  resumedButton.click();
+  assert.equal(replacement.count, 1);
+  assert.equal(image.getAttribute('src'), testPhoto.src);
+  assert.equal(navigations, 0);
+  replacement.dispose();
+  assert.equal(controls().length, 0);
+  assert.equal(
+    document.querySelectorAll('img')[1]!.getAttribute('src'),
+    'other.jpg',
+  );
+});
+
+test('original images keep their fitted box until loading finishes, including cached loads and failures', async (t) => {
+  const document = page(
+    t,
+    '<article><picture><source srcset="wide.jpg"><img src="original.jpg" width="1280" height="560" style="border-radius:8px"></picture><h2>A fatal crash.</h2></article>',
+  );
+  const image = document.querySelector('img')!;
+  image.getClientRects = () =>
+    [{ width: 1024, height: 448 }] as unknown as DOMRectList;
+  let complete = true;
+  let currentSrc = testPhoto.src;
+  Object.defineProperty(image, 'complete', { get: () => complete });
+  Object.defineProperty(image, 'currentSrc', { get: () => currentSrc });
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('h2')!]]);
+  const button = document
+    .querySelector('[data-mewnich-image-control]')!
+    .shadowRoot!.querySelector('button')!;
+  button.click();
+  // A queued event for the old cat must not remove the fitted box.
+  image.dispatchEvent(new document.defaultView!.Event('load'));
+  await Promise.resolve();
+  assert.equal(image.style.aspectRatio, '1280 / 560');
+  complete = false;
+  currentSrc = '';
+  assert.equal(image.getAttribute('src'), 'original.jpg');
+  assert.equal(
+    document.querySelector('source')!.getAttribute('srcset'),
+    'wide.jpg',
+  );
+  assert.equal(button.textContent, '😿');
+  assert.equal(replacement.count, 0);
+  assert.equal(image.style.objectFit, 'cover');
+  // Preserve a site update made while the original is still downloading.
+  image.style.borderRadius = '12px';
+  complete = true;
+  currentSrc = 'https://news.test/wide.jpg';
+  image.dispatchEvent(new document.defaultView!.Event('load'));
+  assert.equal(image.style.aspectRatio, '');
+  assert.equal(image.style.objectFit, '');
+  assert.equal(image.style.borderRadius, '12px');
+  // Cached originals can finish without a new load event.
+  button.click();
+  currentSrc = testPhoto.src;
+  button.click();
+  currentSrc = 'https://news.test/wide.jpg';
+  await Promise.resolve();
+  assert.equal(image.style.aspectRatio, '');
+  // Failed originals also release listeners and restore the site's styles.
+  button.click();
+  complete = false;
+  button.click();
+  complete = true;
+  image.dispatchEvent(new document.defaultView!.Event('error'));
+  assert.equal(image.style.aspectRatio, '');
+});
+
+test('a pending original cannot remove replacement sizing after a rapid toggle, removal, or dispose', async (t) => {
+  const document = page(
+    t,
+    '<article><img src="original.jpg" width="1280" height="560"><h2>A fatal crash.</h2></article>',
+  );
+  const image = document.querySelector('img')!;
+  image.getClientRects = () =>
+    [{ width: 1024, height: 448 }] as unknown as DOMRectList;
+  let complete = false;
+  Object.defineProperty(image, 'complete', { get: () => complete });
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  const matches = [[document.querySelector('h2')!]];
+  replacement.setMatches(matches);
+  const button = document
+    .querySelector('[data-mewnich-image-control]')!
+    .shadowRoot!.querySelector('button')!;
+  button.click();
+  button.click();
+  complete = true;
+  image.dispatchEvent(new document.defaultView!.Event('load'));
+  await Promise.resolve();
+  assert.equal(image.style.aspectRatio, '1280 / 560');
+  assert.equal(image.getAttribute('src'), testPhoto.src);
+  complete = false;
+  button.click();
+  image.remove();
+  await Promise.resolve();
+  assert.equal(image.getAttribute('style'), null);
+  document.querySelector('article')!.prepend(image);
+  await Promise.resolve();
+  document
+    .querySelector('[data-mewnich-image-control]')!
+    .shadowRoot!.querySelector('button')!
+    .click();
+  replacement.setMatches([]);
+  assert.equal(image.style.aspectRatio, '1280 / 560');
+  replacement.dispose();
+  complete = true;
+  image.dispatchEvent(new document.defaultView!.Event('load'));
+  assert.equal(image.getAttribute('style'), null);
+});
+
 test('lazy-loaded image and picture updates are restored to the latest site values', async (t) => {
   const document = page(
     t,
@@ -686,7 +1006,7 @@ test('ambiguous containers and navigation images are never borrowed for a flagge
   );
 });
 
-test('inserting and changing extension widgets never restarts a page scan', async (t) => {
+test('inserting and changing extension widgets and image controls never restarts a page scan', async (t) => {
   const document = page(t, '<p>A fatal crash.</p>');
   let completions = 0;
   const detector = createPageDetector(document, {
@@ -703,6 +1023,13 @@ test('inserting and changing extension widgets never restarts a page scan', asyn
   await Promise.resolve();
   widget.textContent = 'Cancer and war';
   widget.style.top = '10px';
+  const control = document.createElement('div');
+  control.setAttribute('data-mewnich-image-control', '');
+  control.textContent = 'Show original image';
+  document.body.append(control);
+  await Promise.resolve();
+  control.style.left = '20px';
+  control.remove();
   await Promise.resolve();
   assert.equal(detector.getSnapshot().flaggedPassages, 1);
   assert.equal(detector.getSnapshot().scannedPassages, 1);
@@ -857,6 +1184,7 @@ test('replacement photos preserve wide news image proportions and restore site s
   replacement.setMatches(matches);
   assert.equal(image.style.aspectRatio, '1280 / 560');
   assert.equal(image.style.objectFit, 'cover');
+  assert.equal(image.style.objectPosition, testPhoto.objectPosition);
   replacement.setMatches([]);
   assert.equal(image.getAttribute('style'), 'border-radius: 8px');
   replacement.setMatches(matches);
@@ -865,4 +1193,145 @@ test('replacement photos preserve wide news image proportions and restore site s
   assert.equal(image.style.borderRadius, '12px');
   assert.equal(image.style.aspectRatio, '');
   assert.equal(image.style.objectFit, '');
+  assert.equal(image.style.objectPosition, '');
+});
+
+test('display:contents wrappers retain visible text even though checkVisibility returns false', (t) => {
+  const document = page(
+    t,
+    '<div id="layout" style="display:contents"><p>A fatal crash.</p></div><div id="hidden" style="display:contents;visibility:hidden"><p>A fatal crash elsewhere.</p></div>',
+  );
+  for (const element of document.querySelectorAll('#layout,#hidden'))
+    Object.defineProperty(element, 'checkVisibility', { value: () => false });
+  assert.equal(scanPageText(document).matches.length, 1);
+});
+
+test('Google results keep each snippet with its headline, without flagging queries or replacing favicons', (t) => {
+  const dom = new JSDOM(
+    readFileSync(new URL('./fixtures/search.html', import.meta.url), 'utf8'),
+    { url: 'https://www.google.com/search?q=murder+war&hl=en' },
+  );
+  t.after(() => dom.window.close());
+  const document = dom.window.document;
+  const scan = scanPageText(document);
+  assert.equal(scan.matches.length, 2);
+  assert.ok(
+    scan.matches.some((match) =>
+      match.passage.text.includes('Police investigate'),
+    ),
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  replacement.setMatches(scan.matches.map((match) => match.elements));
+  assert.equal(replacement.count, 2);
+  assert.equal(
+    document.querySelector('#harm-en .thumbnail')!.getAttribute('src'),
+    testPhoto.src,
+  );
+  assert.equal(
+    document.querySelector('.favicon')!.getAttribute('src'),
+    '/photo.svg?favicon',
+  );
+  assert.equal(
+    document.querySelector('#recovery-en img')!.getAttribute('src'),
+    '/photo.svg?recovery-en',
+  );
+  assert.equal(
+    document.querySelector('#recovery-de img')!.getAttribute('src'),
+    '/photo.svg?recovery-de',
+  );
+});
+
+test('Google consent and challenge pages do not classify the echoed search query', (t) => {
+  for (const url of [
+    'https://www.google.com/sorry/index?continue=war',
+    'https://consent.google.com/m?continue=war',
+    'https://www.google.de/',
+    'https://www.google.com/search?q=murder',
+  ]) {
+    const dom = new JSDOM('<p>Search: three killed in a shooting.</p>', {
+      url,
+    });
+    t.after(() => dom.window.close());
+    assert.equal(scanPageText(dom.window.document).scannedPassages, 0);
+  }
+});
+
+test('category headings do not stop a single news card from replacing its image', (t) => {
+  const document = page(
+    t,
+    '<section><article><img src="bad.jpg"><div><h3 class="slug"><a>World news</a></h3><h2>A fatal crash.</h2><p>Police investigate.</p></div></article><article><img src="good.jpg"><h2>A new library opens.</h2></article></section>',
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  const scan = scanPageText(document);
+  assert.equal(scan.matches.length, 1);
+  replacement.setMatches(scan.matches.map((match) => match.elements));
+  assert.equal(
+    document.querySelector('img')!.getAttribute('src'),
+    testPhoto.src,
+  );
+  assert.equal(
+    document.querySelectorAll('img')[1]!.getAttribute('src'),
+    'good.jpg',
+  );
+});
+
+test('lazy photographs use their reserved figure proportions rather than an alt-text placeholder', (t) => {
+  const document = page(
+    t,
+    '<article><figure style="aspect-ratio:16/7"><img src="lazy.jpg"></figure><h2>A fatal crash.</h2></article>',
+  );
+  const image = document.querySelector('img')!;
+  const figure = document.querySelector('figure')!;
+  image.getBoundingClientRect = () => ({ width: 1000, height: 16 }) as DOMRect;
+  figure.getBoundingClientRect = () =>
+    ({ width: 1000, height: 437.5 }) as DOMRect;
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('h2')!]]);
+  assert.equal(image.style.aspectRatio, '1000 / 437.5');
+  assert.equal(image.style.objectFit, 'cover');
+  replacement.dispose();
+  assert.equal(image.getAttribute('style'), null);
+});
+
+test('unloaded absolute images fill a padded frame without changing its layout', (t) => {
+  const document = page(
+    t,
+    '<article><picture style="display:block;position:relative;padding-top:43.75%"><img src="lazy.jpg" style="position:absolute;width:100%;height:auto"></picture><h2>A fatal crash.</h2></article>',
+  );
+  const image = document.querySelector('img')!;
+  const frame = document.querySelector('picture')!;
+  const frameStyle = frame.getAttribute('style');
+  const original = image.getAttribute('style');
+  image.getBoundingClientRect = () => ({ width: 1024, height: 0 }) as DOMRect;
+  frame.getBoundingClientRect = () => ({ width: 1024, height: 448 }) as DOMRect;
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('h2')!]]);
+  assert.equal(image.style.aspectRatio, '1024 / 448');
+  assert.equal(image.style.width, '100%');
+  assert.equal(image.style.height, '100%');
+  assert.equal(image.style.getPropertyPriority('height'), 'important');
+  assert.equal(image.style.objectFit, 'cover');
+  assert.equal(frame.getAttribute('style'), frameStyle);
+  replacement.setMatches([]);
+  assert.equal(image.getAttribute('style'), original);
+});
+
+test('a scoped Google result root still respects hidden ancestors', (t) => {
+  for (const attribute of [
+    'hidden',
+    'inert',
+    'aria-hidden="true"',
+    'contenteditable="true"',
+  ]) {
+    const dom = new JSDOM(
+      `<div ${attribute}><div id="search"><h3>A fatal crash.</h3></div></div>`,
+      { url: 'https://www.google.de/search?q=news' },
+    );
+    t.after(() => dom.window.close());
+    assert.equal(scanPageText(dom.window.document).scannedPassages, 0);
+  }
 });

@@ -13,6 +13,7 @@ import {
   detectorMode,
   showGoodNews,
   showMiniGame,
+  replaceImages,
 } from '../utils/settings';
 import { createImageReplacement } from '../utils/image-replacement';
 import { createPageWidgets } from '../utils/page-widgets';
@@ -34,6 +35,8 @@ export default defineContentScript({
     let currentMode: DetectorMode | undefined;
     let withNews: boolean | undefined;
     let withGame: boolean | undefined;
+    let withImages: boolean | undefined;
+    let matchedElements: Element[][] = [];
     let visiblePassages = 0;
     let invalidated = false;
     const widgets = createPageWidgets(document);
@@ -50,15 +53,20 @@ export default defineContentScript({
       replacementImages.map((image) => ({
         src: browser.runtime.getURL(image.path),
         alt: image.alt,
+        objectPosition: image.objectPosition,
       })),
     );
     const visibility = createVisiblePassages(document, (count) => {
       visiblePassages = count;
       syncWidgets();
     });
+    function syncImages() {
+      images.setMatches(currentEnabled && withImages ? matchedElements : []);
+    }
     function onResults(matches: { elements: Element[] }[]) {
       const elements = matches.map((match) => match.elements);
-      images.setMatches(elements);
+      matchedElements = elements;
+      syncImages();
       visibility.setMatches(elements);
     }
     let detector = createPageDetector(document, { onResults });
@@ -102,7 +110,8 @@ export default defineContentScript({
         currentEnabled === undefined ||
         currentMode === undefined ||
         withNews === undefined ||
-        withGame === undefined
+        withGame === undefined ||
+        withImages === undefined
       )
         return;
       if (detector.mode !== currentMode) {
@@ -116,6 +125,7 @@ export default defineContentScript({
         detector.setEnabled(currentEnabled);
         detector.setHighlights(highlights);
       } else detector.setEnabled(currentEnabled);
+      syncImages();
       syncWidgets();
     }
 
@@ -148,12 +158,17 @@ export default defineContentScript({
       withGame = value;
       applySettings();
     });
+    const unwatchImages = replaceImages.watch((value) => {
+      withImages = value;
+      applySettings();
+    });
     ctx.onInvalidated(() => {
       invalidated = true;
       unwatch();
       unwatchMode();
       unwatchNews();
       unwatchGame();
+      unwatchImages();
       browser.runtime.onMessage.removeListener(onMessage);
       detector.dispose();
       images.dispose();
@@ -161,17 +176,19 @@ export default defineContentScript({
       widgets.dispose();
     });
 
-    const [initialValue, initialMode, initialNews, initialGame] =
+    const [initialValue, initialMode, initialNews, initialGame, initialImages] =
       await Promise.all([
         enabled.getValue(),
         detectorMode.getValue(),
         showGoodNews.getValue(),
         showMiniGame.getValue(),
+        replaceImages.getValue(),
       ]);
     currentEnabled ??= initialValue;
     currentMode ??= isDetectorMode(initialMode) ? initialMode : 'rules';
     withNews ??= initialNews;
     withGame ??= initialGame;
+    withImages ??= initialImages;
     applySettings();
   },
 });

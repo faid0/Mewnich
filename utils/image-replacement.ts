@@ -1,58 +1,55 @@
 import type { ReplacementImage } from './replacement-images.ts';
+import { createImageControls } from './image-controls.ts';
+import {
+  headingSelector,
+  isStoryHeading,
+  pageContentRoot,
+} from './page-layout.ts';
 
-const headings = 'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"]';
-const excluded = 'nav,header,footer,[role="navigation"],[data-mewnich-widget]';
-const playerControls =
-  'audio,video,.player,.video-js,[data-player],[role="menu"],[role="toolbar"],[role="dialog"]';
-
-function isStoryHeading(heading: Element): boolean {
-  // Media players add titles and settings menus inside otherwise single-story
-  // cards. These are controls, rather than neighbouring article headlines.
-  if (
-    !heading.textContent?.trim() ||
-    heading.closest(`${playerControls},[hidden],[inert],[aria-hidden="true"]`)
-  )
-    return false;
-  if (typeof heading.checkVisibility === 'function')
-    return heading.checkVisibility({
-      checkOpacity: true,
-      checkVisibilityCSS: true,
-    });
-  return true;
-}
+const excluded =
+  'nav,header,footer,[role="navigation"],[data-mewnich-widget],[data-mewnich-image-control]';
 
 function storyImages(elements: readonly Element[]): HTMLImageElement[] {
   const images = new Set<HTMLImageElement>();
   for (const element of elements) {
+    const root = pageContentRoot(element.ownerDocument);
+    if (!root?.contains(element)) continue;
     if (!element.isConnected || element.closest(excluded)) continue;
     let container: Element | null = element;
     for (
       let depth = 0;
-      container && depth < 6;
+      container && container !== root && depth < 9;
       depth++, container = container.parentElement
     ) {
       if (container.matches('body,html,main,nav')) break;
       // Never expand across multiple news cards or an entire page section.
       if (
-        Array.from(container.querySelectorAll(headings)).filter(isStoryHeading)
-          .length > 1
+        Array.from(container.querySelectorAll(headingSelector)).filter(
+          isStoryHeading,
+        ).length > 1
       )
         break;
       const local = Array.from(
         container.querySelectorAll<HTMLImageElement>('img'),
       );
       if (local.length > 4) break;
-      if (local.length) {
-        for (const image of local) {
-          const width = Number(image.getAttribute('width'));
-          const height = Number(image.getAttribute('height'));
-          if (
-            image.closest(excluded) ||
-            (width > 0 && height > 0 && width <= 48 && height <= 48)
+      const eligible = local.filter((image) => {
+        const width = Number(image.getAttribute('width'));
+        const height = Number(image.getAttribute('height'));
+        const box = image.getBoundingClientRect();
+        return (
+          !image.closest(excluded) &&
+          !(width > 0 && height > 0 && width <= 48 && height <= 48) &&
+          !(
+            box.width > 0 &&
+            box.height > 0 &&
+            box.width <= 48 &&
+            box.height <= 48
           )
-            continue;
-          images.add(image);
-        }
+        );
+      });
+      if (eligible.length) {
+        for (const image of eligible) images.add(image);
         break;
       }
       if (container.matches('article,[role="article"],li,figure')) break;
@@ -84,24 +81,60 @@ export function createImageReplacement(
     }
   >();
 
-  function fitOriginalBox(image: HTMLImageElement) {
+  function fitOriginalBox(image: HTMLImageElement, photo: ReplacementImage) {
     if (layouts.has(image)) return;
     const box = image.getBoundingClientRect();
-    const frame = image.closest('picture')?.getBoundingClientRect();
+    const absolute = window.getComputedStyle(image).position === 'absolute';
+    let frame: DOMRect | undefined;
+    for (
+      let owner = image.parentElement, depth = 0;
+      owner && depth < 3;
+      owner = owner.parentElement, depth++
+    ) {
+      const style = window.getComputedStyle(owner);
+      const bounds = owner.getBoundingClientRect();
+      // An absolutely positioned image does not set its parent's height.
+      // The site can reserve that height with aspect-ratio OR padding (as on
+      // Tagesschau), even before a lazy image has an intrinsic size.
+      const reserved =
+        /\d/u.test(style.aspectRatio) ||
+        (absolute &&
+          /^(relative|absolute|fixed|sticky)$/u.test(style.position));
+      if (reserved && bounds.width > 0 && bounds.height > 0) {
+        frame = bounds;
+        break;
+      }
+      if (owner.matches('article,li,main,body')) break;
+    }
     const width =
-      box.width || frame?.width || image.width || image.naturalWidth;
+      (frame?.width ?? box.width) || image.width || image.naturalWidth;
     const height =
-      box.height || frame?.height || image.height || image.naturalHeight;
+      (frame?.height ?? box.height) || image.height || image.naturalHeight;
     if (!width || !height) return;
+    // Unloaded images can briefly be just an alt-text line. Do not preserve
+    // that placeholder as the photograph's aspect ratio.
+    if (
+      !frame &&
+      height <= 48 &&
+      width > 96 &&
+      !image.naturalWidth &&
+      !(image.hasAttribute('width') && image.hasAttribute('height'))
+    )
+      return;
     const original = image.getAttribute('style');
-    const properties = ['aspect-ratio', 'object-fit'].map((name) => ({
+    const values: Record<string, string> = {
+      'aspect-ratio': `${width} / ${height}`,
+      'object-fit': 'cover',
+      'object-position': photo.objectPosition ?? '50% 50%',
+      ...(frame && absolute ? { width: '100%', height: '100%' } : {}),
+    };
+    const properties = Object.keys(values).map((name) => ({
       name,
       value: image.style.getPropertyValue(name),
       priority: image.style.getPropertyPriority(name),
     }));
-    const ratio = `${width} / ${height}`;
-    image.style.setProperty('aspect-ratio', ratio, 'important');
-    image.style.setProperty('object-fit', 'cover', 'important');
+    for (const [name, value] of Object.entries(values))
+      image.style.setProperty(name, value, 'important');
     layouts.set(image, {
       original,
       applied: image.getAttribute('style')!,
@@ -170,14 +203,57 @@ export function createImageReplacement(
     Element,
     { original: Attributes; applied: Attributes }
   >();
+  const restoring = new Map<HTMLImageElement, () => void>();
   let matches: readonly (readonly Element[])[] = [];
   let count = 0;
   let disposed = false;
+  const originals = new WeakSet<HTMLImageElement>();
+  const controls = createImageControls(document, {
+    isOriginal: (image) => originals.has(image),
+    toggle(image) {
+      if (originals.has(image)) originals.delete(image);
+      else originals.add(image);
+      sync();
+    },
+  });
 
   function write(element: Element, name: string, value: string | null) {
     if (element.getAttribute(name) === value) return;
     if (value === null) element.removeAttribute(name);
     else element.setAttribute(name, value);
+  }
+
+  function cancelRestoration(image: HTMLImageElement) {
+    restoring.get(image)?.();
+    restoring.delete(image);
+  }
+
+  function restoreLayoutAfterLoad(image: HTMLImageElement) {
+    if (!layouts.has(image)) return;
+    if (!image.isConnected || !image.getClientRects().length) {
+      restoreLayout(image);
+      return;
+    }
+    // Browsers can keep painting the replacement while the original loads,
+    // even when currentSrc and naturalWidth have already become empty/zero.
+    // Keep its fitted box until the original is ready to take over.
+    const finish = () => {
+      if (restoring.get(image) !== cancel || !image.complete) return;
+      if (image.currentSrc === choices.get(image)?.src) return;
+      cancelRestoration(image);
+      restoreLayout(image);
+    };
+    const cancel = () => {
+      image.removeEventListener('load', finish);
+      image.removeEventListener('error', finish);
+    };
+    cancelRestoration(image);
+    restoring.set(image, cancel);
+    image.addEventListener('load', finish);
+    image.addEventListener('error', finish);
+    // Let src/srcset and all <picture> sources settle before checking the
+    // cached-image and empty-source cases, which may not emit another load.
+    window.queueMicrotask(finish);
   }
 
   function restore(element: Element) {
@@ -187,8 +263,9 @@ export function createImageReplacement(
       if (element.getAttribute(name) === state.applied[name])
         write(element, name, value);
     }
-    restoreLayout(element);
     managed.delete(element);
+    if (element.tagName === 'IMG')
+      restoreLayoutAfterLoad(element as HTMLImageElement);
   }
 
   function replace(element: Element, attributes: Attributes) {
@@ -210,7 +287,15 @@ export function createImageReplacement(
 
   function sync() {
     if (disposed) return;
-    const images = new Set(matches.flatMap(storyImages));
+    for (const image of restoring.keys()) {
+      if (image.isConnected) continue;
+      cancelRestoration(image);
+      restoreLayout(image);
+    }
+    const candidates = new Set(matches.flatMap(storyImages));
+    const images = new Set(
+      [...candidates].filter((image) => !originals.has(image)),
+    );
     const wanted = new Set<Element>(images);
     for (const image of images) {
       if (image.parentElement?.tagName === 'PICTURE')
@@ -222,16 +307,18 @@ export function createImageReplacement(
     for (const element of wanted) {
       if (element.tagName === 'IMG') {
         // The replacement's intrinsic size must not resize a site's news card.
-        fitOriginalBox(element as HTMLImageElement);
+        cancelRestoration(element as HTMLImageElement);
         const image = chooseImage(element);
+        fitOriginalBox(element as HTMLImageElement, image);
         replace(element, { src: image.src, srcset: null, alt: image.alt });
       } else replace(element, { srcset: null });
     }
     count = images.size;
+    controls.setImages(candidates);
   }
 
   const observer = new window.MutationObserver(() => {
-    if (matches.length || managed.size) sync();
+    if (matches.length || managed.size || restoring.size) sync();
   });
   observer.observe(document.documentElement, {
     subtree: true,
@@ -249,7 +336,12 @@ export function createImageReplacement(
     },
     dispose() {
       observer.disconnect();
+      controls.dispose();
       for (const element of managed.keys()) restore(element);
+      for (const image of restoring.keys()) {
+        cancelRestoration(image);
+        restoreLayout(image);
+      }
       matches = [];
       count = 0;
       disposed = true;
