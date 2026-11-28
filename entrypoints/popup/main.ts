@@ -9,7 +9,7 @@ import {
 import { categoryLabels, framingLabels } from '../../shared/classification';
 import { enabled, detectorMode } from '../../utils/settings';
 import { isDetectorMode, type DetectorMode } from '../../shared/model-messages';
-import trainingReport from '../../model/training-report.json';
+import encoder from '../../model/encoder.json';
 import './style.css';
 
 const toggle = document.querySelector<HTMLInputElement>('#enabled')!;
@@ -40,25 +40,36 @@ let savedMode: DetectorMode = 'rules';
 resultLimit.textContent = `Showing the first ${maxResults} matches.`;
 reviewLimit.textContent = `Showing the first ${maxReviews} passages for review.`;
 
+const encoderSizeMb = Math.round(
+  encoder.files.reduce((sum, file) => sum + file.bytes, 0) / 1_000_000,
+);
+
+function setText(element: HTMLElement, text: string) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
 function renderMode(mode: DetectorMode) {
   savedMode = mode;
   modeSelect.value = mode;
   modeDescription.textContent =
     mode === 'model'
-      ? `${(trainingReport.totalModelBytes / 1_000_000).toFixed(2)} MB model. Runs on this device; the first scan loads it.`
+      ? `~${encoderSizeMb} MB local model. Runs on this device; the first scan loads it.`
       : 'English/German word and context patterns.';
 }
 
 function render(isEnabled: boolean) {
   savedValue = isEnabled;
   toggle.checked = isEnabled;
-  status.textContent = isEnabled
-    ? 'Enabled. Checking readable text on this page.'
-    : 'Paused. Your preference is saved.';
+  setText(
+    status,
+    isEnabled
+      ? 'Enabled. Checking readable text on this page.'
+      : 'Paused. Your preference is saved.',
+  );
 }
 
 function clearResults(message: string) {
-  summary.textContent = message;
+  setText(summary, message);
   summary.classList.remove('error');
   results.replaceChildren();
   results.hidden = true;
@@ -118,7 +129,7 @@ function renderDetection(value: DetectionSnapshot) {
     return;
   }
 
-  summary.textContent = detectionSummary(value);
+  setText(summary, detectionSummary(value));
   summary.classList.toggle('error', Boolean(value.error));
   rescanButton.disabled = value.scanning;
   highlightButton.disabled =
@@ -237,10 +248,9 @@ highlightButton.addEventListener('click', () => {
   });
 });
 
-const poll = window.setInterval(() => {
+window.setInterval(() => {
   if (!toggle.disabled && !modeSelect.disabled && savedValue)
     void requestDetection();
 }, 1500);
-window.addEventListener('unload', () => window.clearInterval(poll));
 
 void loadSettings();

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import LogisticRegression from 'ml-logistic-regression';
 import { Matrix } from 'ml-matrix';
-import { trainingExamples } from '../model/training-data.ts';
+import {
+  assertDatasetSeparation,
+  trainingExamples,
+} from '../model/training-data.ts';
 import {
   modelLabels,
   assessEmbedding,
@@ -14,36 +17,16 @@ import { evaluationCases } from '../evaluation/cases.ts';
 import { additionalCases } from '../evaluation/additional-cases.ts';
 import { decisionFor } from '../shared/classification.ts';
 import { embedTexts } from './model-embeddings.mjs';
-import { inspectModelAssets } from '../model/asset-files.ts';
+import {
+  inspectModelAssets,
+  verifyEncoderFiles,
+} from '../model/asset-files.ts';
 import { fileURLToPath } from 'node:url';
 
 const manifest = JSON.parse(
   await readFile(new URL('../model/encoder.json', import.meta.url), 'utf8'),
 );
-const normalize = (text) =>
-  text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
-const evaluationTexts = new Set(
-  [...evaluationCases, ...additionalCases].map((example) =>
-    normalize(example.text),
-  ),
-);
-assert.ok(
-  trainingExamples.every(
-    (example) => !evaluationTexts.has(normalize(example.text)),
-  ),
-  'Training overlaps evaluation.',
-);
-const trainingGroups = new Set(
-  trainingExamples
-    .filter((example) => example.split === 'train')
-    .map((example) => example.group),
-);
-assert.ok(
-  trainingExamples
-    .filter((example) => example.split === 'validation')
-    .every((example) => !trainingGroups.has(example.group)),
-  'Translation group crosses splits.',
-);
+assertDatasetSeparation([...evaluationCases, ...additionalCases]);
 
 const embeddings = await embedTexts(
   trainingExamples.map((example) => example.text),
@@ -139,17 +122,12 @@ assert.ok(
   totalBytes < manifest.maxModelBytes,
   'Combined model assets must be strictly below 200 MB.',
 );
-for (const file of manifest.files)
-  assert.equal(
-    (
-      await stat(
-        new URL(`../.cache/model/encoder/${file.path}`, import.meta.url),
-      )
-    ).size,
-    file.bytes,
-  );
+const encoderDirectory = fileURLToPath(
+  new URL('../.cache/model/encoder', import.meta.url),
+);
+await verifyEncoderFiles(encoderDirectory, manifest.files);
 const inspectedBytes = await inspectModelAssets(
-  fileURLToPath(new URL('../.cache/model/encoder', import.meta.url)),
+  encoderDirectory,
   manifest.maxModelBytes - Buffer.byteLength(headJson),
 );
 await writeFile(new URL('../model/head.json', import.meta.url), headJson);

@@ -89,20 +89,12 @@ export function findTopicSignals(
   text: string,
   language: string,
 ): TopicSignal[] {
-  const signals: TopicSignal[] = [];
+  const raw: TopicSignal[] = [];
   for (const rule of compiled) {
     // German "war" means "was". An unknown language never activates this rule.
     if (rule.englishOnly && !language.startsWith('en')) continue;
     for (const match of text.matchAll(rule.pattern)) {
-      if (
-        signals.some(
-          (other) =>
-            match.index >= other.index &&
-            match.index + match[0].length <= other.index + other.term.length,
-        )
-      )
-        continue;
-      signals.push({
+      raw.push({
         category: rule.category,
         term: match[0],
         weight: rule.weight,
@@ -110,5 +102,19 @@ export function findTopicSignals(
       });
     }
   }
+  const signals = raw.filter((signal, index) => {
+    const end = signal.index + signal.term.length;
+    return !raw.some((other, otherIndex) => {
+      if (otherIndex === index) return false;
+      const otherEnd = other.index + other.term.length;
+      if (signal.index < other.index || end > otherEnd) return false;
+      if (other.term.length !== signal.term.length)
+        return other.term.length > signal.term.length;
+      return (
+        other.weight > signal.weight ||
+        (other.weight === signal.weight && otherIndex < index)
+      );
+    });
+  });
   return signals.sort((a, b) => a.index - b.index);
 }

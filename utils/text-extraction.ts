@@ -1,14 +1,26 @@
 import { maxTextLength, type TextInput } from '../shared/classification.ts';
 
 const blockSelector =
-  'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,[role="heading"],[itemprop="headline"],.container__headline-text,div,section,article,main,td,body';
+  'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,th,td,dt,dd,summary,[role="heading"],[itemprop="headline"],div,section,article,main,body';
 const headingSelector =
-  'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"],.container__headline-text';
-const excludedSelector =
-  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,nav,pre,code,[role="navigation"],[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"])';
+  'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"]';
+export const alwaysExcludedSelector =
+  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,nav,pre,code,[role="navigation"]';
+const excludedSelector = `${alwaysExcludedSelector},[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"])`;
 const maxNodes = 20000;
 const maxPassages = 1500;
 const maxCharacters = maxPassages * maxTextLength;
+const segmenters = new Map<string, Intl.Segmenter>();
+
+function sentenceSegmenter(language: string): Intl.Segmenter {
+  const locale = language.toLowerCase().startsWith('de') ? 'de' : 'en';
+  let segmenter = segmenters.get(locale);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
+    segmenters.set(locale, segmenter);
+  }
+  return segmenter;
+}
 
 interface TextBlock {
   element: Element;
@@ -26,19 +38,48 @@ export interface ExtractedPage {
   limited: boolean;
 }
 
-function* splitText(text: string) {
-  for (let start = 0; start < text.length;) {
-    let end = Math.min(start + maxTextLength, text.length);
-    if (end < text.length) {
-      const sentence = text.lastIndexOf('. ', end - 1);
-      const space = text.lastIndexOf(' ', end);
-      if (sentence > start + maxTextLength / 2) end = sentence + 1;
-      else if (space > start + maxTextLength / 2) end = space;
+function* splitLongSegment(segment: string) {
+  for (let start = 0; start < segment.length;) {
+    let end = Math.min(start + maxTextLength, segment.length);
+    if (end < segment.length) {
+      const space = segment.lastIndexOf(' ', end);
+      if (space > start + maxTextLength / 2) end = space;
     }
-    const chunk = text.slice(start, end).trim();
+    const chunk = segment.slice(start, end).trim();
     if (chunk.length >= 3) yield chunk;
     start = end;
   }
+}
+
+function* splitText(text: string, language: string) {
+  const trimmed = text.trim();
+  if (trimmed.length < 3) return;
+  if (trimmed.length <= maxTextLength) {
+    yield trimmed;
+    return;
+  }
+  const segmenter = sentenceSegmenter(language);
+  let current = '';
+  for (const line of text.split('\n')) {
+    for (const { segment } of segmenter.segment(line)) {
+      const piece = segment.trim();
+      if (!piece) continue;
+      if (piece.length > maxTextLength) {
+        if (current.length >= 3) yield current;
+        current = '';
+        yield* splitLongSegment(piece);
+        continue;
+      }
+      const next = current ? `${current} ${piece}` : piece;
+      if (next.length > maxTextLength) {
+        if (current.length >= 3) yield current;
+        current = piece;
+      } else {
+        current = next;
+      }
+    }
+  }
+  if (current.length >= 3) yield current;
 }
 
 export function extractPageText(document: Document): ExtractedPage {
@@ -50,6 +91,12 @@ export function extractPageText(document: Document): ExtractedPage {
   const partsByElement = new Map<Element, string[]>();
   function readable(element: Element) {
     if (element.matches(excludedSelector)) return false;
+    if (typeof element.checkVisibility === 'function') {
+      return element.checkVisibility({
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      });
+    }
     const style = window!.getComputedStyle(element);
     return (
       style.display !== 'none' &&
@@ -108,20 +155,23 @@ export function extractPageText(document: Document): ExtractedPage {
   const used = new Set<TextBlock>();
   const duplicateUnits = new Map<string, TextUnit>();
   function addUnit(text: string, selected: TextBlock[]) {
-    for (const chunk of splitText(text)) {
+    const language = selected[0]!.language;
+    for (const chunk of splitText(text, language)) {
+      const key = `${language.toLowerCase()}\0${chunk.replace(/\s+/gu, ' ').toLowerCase()}`;
+      const elements = selected.map((block) => block.element);
+      const duplicate = duplicateUnits.get(key);
+      if (duplicate) {
+        for (const element of elements) {
+          if (!duplicate.elements.includes(element))
+            duplicate.elements.push(element);
+        }
+        continue;
+      }
       if (extractedChunks >= maxPassages) {
         page.limited = true;
         return;
       }
       extractedChunks++;
-      const language = selected[0]!.language;
-      const key = `${language.toLowerCase()}\0${chunk.replace(/\s+/gu, ' ').toLowerCase()}`;
-      const elements = selected.map((block) => block.element);
-      const duplicate = duplicateUnits.get(key);
-      if (duplicate) {
-        duplicate.elements.push(...elements);
-        continue;
-      }
       const unit: TextUnit = {
         text: chunk,
         language,
@@ -132,9 +182,35 @@ export function extractPageText(document: Document): ExtractedPage {
     }
   }
 
+  const headings = blocks.filter((block) => block.heading);
+  const candidateContainers = new Set<Element>();
+  for (const heading of headings) {
+    let container = heading.element.parentElement;
+    for (
+      let depth = 0;
+      container && depth < 5 && !container.matches('body,html,main,nav');
+      depth++, container = container.parentElement
+    ) {
+      candidateContainers.add(container);
+    }
+  }
+  const blocksByContainer = new Map<Element, TextBlock[]>();
+  for (const block of blocks) {
+    for (
+      let ancestor: Element | null = block.element;
+      ancestor && ancestor !== document.body;
+      ancestor = ancestor.parentElement
+    ) {
+      if (!candidateContainers.has(ancestor)) continue;
+      const list = blocksByContainer.get(ancestor);
+      if (list) list.push(block);
+      else blocksByContainer.set(ancestor, [block]);
+    }
+  }
+
   // Group only within a small container with one heading. Never borrow context
   // from another card or combine an entire main/body into a single verdict.
-  for (const heading of blocks.filter((block) => block.heading)) {
+  for (const heading of headings) {
     if (used.has(heading)) continue;
     let container = heading.element.parentElement;
     let selected: TextBlock[] = [heading];
@@ -144,9 +220,7 @@ export function extractPageText(document: Document): ExtractedPage {
       depth++, container = container.parentElement
     ) {
       if (container.matches('body,html,main,nav')) break;
-      const local = blocks.filter((block) =>
-        container!.contains(block.element),
-      );
+      const local = blocksByContainer.get(container) ?? [];
       if (local.filter((block) => block.heading).length > 1) break;
       const summaries = local.filter(
         (block) =>

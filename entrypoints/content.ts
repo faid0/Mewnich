@@ -29,36 +29,33 @@ export default defineContentScript({
     const modelBatch: BatchClassifier = async (inputs, signal) => {
       if (signal.aborted)
         throw new DOMException('Scan cancelled', 'AbortError');
-      let timer: number | undefined;
-      let abort: () => void = () => {};
+      const combined = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
+      let onAbort: () => void = () => {};
       const interrupted = new Promise<never>((_resolve, reject) => {
-        abort = () => reject(new DOMException('Scan cancelled', 'AbortError'));
-        signal.addEventListener('abort', abort, { once: true });
-        timer = window.setTimeout(
-          () =>
-            reject(
-              new Error(
-                'The small model timed out. Try rescanning or use Rules.',
-              ),
-            ),
-          60000,
-        );
+        onAbort = () =>
+          reject(
+            signal.aborted
+              ? new DOMException('Scan cancelled', 'AbortError')
+              : new Error(
+                  'The small model timed out. Try rescanning or use Rules.',
+                ),
+          );
+        combined.addEventListener('abort', onAbort, { once: true });
       });
+      const request = browser.runtime.sendMessage({
+        type: 'mewnich:model-classify',
+        inputs,
+      });
+      // Prevent unhandled rejections if abort/timeout settles the race first.
+      request.catch(() => undefined);
       try {
-        const reply: unknown = await Promise.race([
-          browser.runtime.sendMessage({
-            type: 'mewnich:model-classify',
-            inputs,
-          }),
-          interrupted,
-        ]);
+        const reply: unknown = await Promise.race([request, interrupted]);
         if (!isModelReply(reply, inputs.length))
           throw new Error('The small model returned an invalid response.');
         if ('error' in reply) throw new Error(reply.error);
         return reply.assessments;
       } finally {
-        window.clearTimeout(timer);
-        signal.removeEventListener('abort', abort);
+        combined.removeEventListener('abort', onAbort);
       }
     };
 
@@ -69,8 +66,8 @@ export default defineContentScript({
         currentMode === undefined
       )
         return;
-      if (detector.getSnapshot().mode !== currentMode) {
-        const highlights = detector.getSnapshot().highlights;
+      if (detector.mode !== currentMode) {
+        const highlights = detector.highlights;
         detector.dispose();
         detector = createPageDetector(document, {
           mode: currentMode,

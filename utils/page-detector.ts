@@ -6,7 +6,12 @@ import {
   type DetectedPassage,
   type DetectionSnapshot,
 } from '../shared/detection-messages.ts';
-import { extractPageText, type TextUnit } from './text-extraction.ts';
+import { LruCache } from '../shared/lru-cache.ts';
+import {
+  alwaysExcludedSelector,
+  extractPageText,
+  type TextUnit,
+} from './text-extraction.ts';
 import { modelBatchSize, type DetectorMode } from '../shared/model-messages.ts';
 
 const marker = 'data-mewnich-distressing';
@@ -42,6 +47,18 @@ function emptyScan(): ScanResult {
   };
 }
 
+function snippetAnchor(text: string, term?: string): number {
+  if (!term) return 0;
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const match = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+    'iu',
+  ).exec(text);
+  if (match) return match.index;
+  const fallback = text.toLowerCase().indexOf(term.toLowerCase());
+  return fallback >= 0 ? fallback : 0;
+}
+
 function addAssessment(
   scan: ScanResult,
   unit: TextUnit,
@@ -49,9 +66,7 @@ function addAssessment(
 ) {
   scan.scannedPassages++;
   if (assessment.decision === 'leave') return;
-  const index = unit.text
-    .toLowerCase()
-    .indexOf(assessment.reasons[0]?.term ?? '');
+  const index = snippetAnchor(unit.text, assessment.reasons[0]?.term);
   const start = Math.max(0, index - 70);
   const passage: DetectedPassage = {
     text: `${start ? '…' : ''}${unit.text.slice(start, start + 320)}${unit.text.length > start + 320 ? '…' : ''}`,
@@ -104,10 +119,18 @@ export function createPageDetector(
   const marked = new Set<Element>();
   // Only text and language affect classification. This bounded cache is local
   // to the tab, is never persisted, and is cleared when paused or disposed.
-  const cache = new Map<string, TextAssessment>();
+  const cache = new LruCache<string, TextAssessment>(maxCachedAssessments);
 
   function textKey(unit: TextInput) {
     return `${unit.language.toLowerCase()}\0${unit.text}`;
+  }
+
+  function scheduleRescan() {
+    if (mutationTimer !== undefined) return;
+    mutationTimer = window.setTimeout(() => {
+      mutationTimer = undefined;
+      if (!scanning && dirty) rescan();
+    }, 500);
   }
 
   function clearHighlights() {
@@ -187,14 +210,8 @@ export function createPageDetector(
           cache.set(textKey(unit), assessments[index]!),
         );
         for (const unit of batch) {
-          const key = textKey(unit);
-          const assessment = cache.get(key)!;
-          cache.delete(key);
-          cache.set(key, assessment);
-          addAssessment(scan, unit, assessment);
+          addAssessment(scan, unit, cache.get(textKey(unit))!);
         }
-        while (cache.size > maxCachedAssessments)
-          cache.delete(cache.keys().next().value!);
         cursor += batch.length;
         if (cursor < extracted.units.length)
           batchTimer = window.setTimeout(nextBatch, 0);
@@ -203,6 +220,7 @@ export function createPageDetector(
           scanning = false;
           abortCurrent = undefined;
           applyHighlights();
+          if (dirty) scheduleRescan();
         }
       }
 
@@ -223,16 +241,41 @@ export function createPageDetector(
     nextBatch();
   }
 
-  const observer = new window.MutationObserver(() => {
+  function isRelevantMutation(record: MutationRecord): boolean {
+    const element =
+      record.target.nodeType === 1
+        ? (record.target as Element)
+        : record.target.parentElement;
+    if (!element) return false;
+    return !element.closest(alwaysExcludedSelector);
+  }
+
+  const observer = new window.MutationObserver((records) => {
+    const relevant = records.filter(isRelevantMutation);
+    if (!relevant.length) return;
     dirty = true;
-    cancelScan();
-    clearHighlights();
+    // Ignore hover/scroll/animation class and style jitter while scanning so
+    // busy pages cannot starve model scans or blink highlights on every hover.
+    const styleOnly = relevant.every(
+      (record) =>
+        record.type === 'attributes' &&
+        (record.attributeName === 'class' || record.attributeName === 'style'),
+    );
+    if (!styleOnly) {
+      cancelScan();
+      clearHighlights();
+    }
     // Throttle from the first mutation so busy pages still get regular scans.
-    if (mutationTimer === undefined)
-      mutationTimer = window.setTimeout(rescan, 500);
+    scheduleRescan();
   });
 
   return {
+    get mode(): DetectorMode {
+      return mode;
+    },
+    get highlights(): boolean {
+      return highlights;
+    },
     setEnabled(value: boolean) {
       if (disposed || isEnabled === value) return;
       isEnabled = value;

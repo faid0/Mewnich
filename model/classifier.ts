@@ -21,12 +21,15 @@ export interface ClassifierHead {
   trainingLibrary: string;
 }
 
-export function isClassifierHead(value: unknown): value is ClassifierHead {
+export function isClassifierHead(
+  value: unknown,
+  expectedDimensions = 384,
+): value is ClassifierHead {
   if (!value || typeof value !== 'object') return false;
   const head = value as Partial<ClassifierHead>;
   return (
     head.version === 1 &&
-    head.dimensions === 384 &&
+    head.dimensions === expectedDimensions &&
     typeof head.encoderRevision === 'string' &&
     head.embeddingBackend === 'wasm' &&
     head.embeddingBatchSize === 1 &&

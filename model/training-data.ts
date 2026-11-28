@@ -297,3 +297,34 @@ export const trainingExamples: TrainingExample[] = Object.entries(
     })),
   );
 });
+
+export function normalizeExampleText(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+export function assertDatasetSeparation(
+  evaluationItems: readonly { text: string }[],
+): void {
+  const trainingTexts = new Set(
+    trainingExamples.map((example) => normalizeExampleText(example.text)),
+  );
+  if (
+    evaluationItems.some((example) =>
+      trainingTexts.has(normalizeExampleText(example.text)),
+    )
+  ) {
+    throw new Error('Evaluation overlaps fitting or validation.');
+  }
+  const trainingGroups = new Set(
+    trainingExamples
+      .filter((example) => example.split === 'train')
+      .map((example) => example.group),
+  );
+  if (
+    trainingExamples
+      .filter((example) => example.split === 'validation')
+      .some((example) => trainingGroups.has(example.group))
+  ) {
+    throw new Error('Translation group crosses splits.');
+  }
+}

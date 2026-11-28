@@ -10,19 +10,30 @@ import {
   isClassifierHead,
   type ClassifierHead,
 } from './classifier';
+import { LruCache } from '../shared/lru-cache';
 import type { TextInput, TextAssessment } from '../shared/classification';
 
-// All runtime code and model assets come from this extension. Never fetch a
-// remote model, tokenizer, registry entry, or WASM file while browsing.
-env.allowRemoteModels = false;
-env.allowLocalModels = true;
-env.localModelPath = new URL(
-  './',
-  browser.runtime.getURL('/model/head.json'),
-).href;
-env.useBrowserCache = false;
-const wasm = env.backends.onnx.wasm;
-if (wasm) {
+let loading:
+  | Promise<{ extractor: FeatureExtractionPipeline; head: ClassifierHead }>
+  | undefined;
+const cache = new LruCache<string, TextAssessment>(2000);
+let queue = Promise.resolve();
+let outstanding = 0;
+let generation = 0;
+
+function configureRuntime() {
+  // All runtime code and model assets come from this extension. Never fetch a
+  // remote model, tokenizer, registry entry, or WASM file while browsing.
+  env.allowRemoteModels = false;
+  env.allowLocalModels = true;
+  env.localModelPath = new URL(
+    './',
+    browser.runtime.getURL('/model/head.json'),
+  ).href;
+  env.useBrowserCache = false;
+  const wasm = env.backends.onnx.wasm;
+  if (!wasm)
+    throw new Error('The WebAssembly inference backend is unavailable.');
   wasm.numThreads = 1;
   wasm.proxy = false;
   wasm.wasmPaths = {
@@ -30,17 +41,8 @@ if (wasm) {
   };
 }
 
-let loading:
-  | Promise<{ extractor: FeatureExtractionPipeline; head: ClassifierHead }>
-  | undefined;
-const cache = new Map<string, TextAssessment>();
-let queue = Promise.resolve();
-let outstanding = 0;
-let generation = 0;
-
 async function loadClassifier() {
-  if (!wasm)
-    throw new Error('The WebAssembly inference backend is unavailable.');
+  configureRuntime();
   const response = await fetch(browser.runtime.getURL('/model/head.json'));
   if (!response.ok)
     throw new Error(
@@ -54,7 +56,10 @@ async function loadClassifier() {
   )
     throw new Error('Model assets exceed the 200 MB limit.');
   const head: unknown = JSON.parse(text);
-  if (!isClassifierHead(head) || head.encoderRevision !== encoder.revision)
+  if (
+    !isClassifierHead(head, encoder.dimensions) ||
+    head.encoderRevision !== encoder.revision
+  )
     throw new Error('The model head does not match the pinned encoder.');
   const extractor = await pipeline('feature-extraction', 'encoder', {
     dtype: 'q8',
@@ -88,35 +93,34 @@ export function classifyWithModel(
     const { extractor, head } = await loading;
     if (requestGeneration !== generation)
       throw new Error('The model scan was cancelled.');
-    const key = (input: TextInput) =>
-      `${input.language.toLowerCase()}\0${input.text}`;
-    const missing = inputs.filter((input) => !cache.has(key(input)));
+    const missing = [
+      ...new Set(
+        inputs.map((input) => input.text).filter((text) => !cache.has(text)),
+      ),
+    ];
     if (missing.length) {
       const fresh = new Map<string, TextAssessment>();
-      for (const input of missing) {
+      for (const text of missing) {
         if (requestGeneration !== generation)
           throw new Error('The model scan was cancelled.');
-        const output = await extractor([input.text], {
+        const output = await extractor([text], {
           pooling: 'mean',
           normalize: true,
         });
         fresh.set(
-          key(input),
+          text,
           assessEmbedding((output.tolist() as number[][])[0]!, head),
         );
       }
       const results = inputs.map(
-        (input) => cache.get(key(input)) ?? fresh.get(key(input))!,
+        (input) => cache.get(input.text) ?? fresh.get(input.text)!,
       );
       if (requestGeneration === generation) {
-        for (const [textKey, result] of fresh) {
-          cache.set(textKey, result);
-          if (cache.size > 2000) cache.delete(cache.keys().next().value!);
-        }
+        for (const [text, result] of fresh) cache.set(text, result);
       }
       return results;
     }
-    return inputs.map((input) => cache.get(key(input))!);
+    return inputs.map((input) => cache.get(input.text)!);
   });
   queue = task.then(
     () => undefined,

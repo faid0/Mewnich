@@ -2,7 +2,7 @@ import { mkdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 import encoder from './model/encoder.json';
-import { inspectModelAssets } from './model/asset-files';
+import { inspectModelAssets, verifyEncoderFiles } from './model/asset-files';
 
 export default defineConfig({
   manifestVersion: 3,
@@ -32,15 +32,12 @@ export default defineConfig({
       if (!installed) return; // Rules-only development needs no model download.
       const headBytes = (await stat(resolve('model/head.json'))).size;
       await inspectModelAssets(directory, encoder.maxModelBytes - headBytes);
+      await verifyEncoderFiles(directory, encoder.files);
       for (const file of encoder.files) {
-        const absoluteSrc = resolve(directory, file.path);
-        if (
-          (await stat(absoluteSrc).catch(() => undefined))?.size !== file.bytes
-        )
-          throw new Error(
-            `Invalid model asset: ${file.path}. Run npm run model:download.`,
-          );
-        files.push({ absoluteSrc, relativeDest: `model/encoder/${file.path}` });
+        files.push({
+          absoluteSrc: resolve(directory, file.path),
+          relativeDest: `model/encoder/${file.path}`,
+        });
       }
       files.push(
         {
@@ -60,6 +57,8 @@ export default defineConfig({
     resolve: {
       alias: [
         {
+          // Force Transformers.js onto the CPU WASM bundle so WebGPU runtime
+          // code is not packaged into the extension.
           find: /^onnxruntime-web\/webgpu$/,
           replacement: resolve(
             'node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs',

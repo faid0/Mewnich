@@ -3,26 +3,14 @@ import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import { evaluationCases } from '../evaluation/cases.ts';
 import { additionalCases } from '../evaluation/additional-cases.ts';
-import { trainingExamples } from '../model/training-data.ts';
+import { assertDatasetSeparation } from '../model/training-data.ts';
 import { assessText } from '../utils/news-classifier.ts';
 import { assessEmbedding, isClassifierHead } from '../model/classifier.ts';
 
 const includeModel = process.argv.includes('--model');
 const engines = includeModel ? ['rules', 'model'] : ['rules'];
 const cases = [...evaluationCases, ...additionalCases];
-const usedTexts = new Set(
-  trainingExamples.map((example) =>
-    example.text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim(),
-  ),
-);
-if (
-  cases.some((example) =>
-    usedTexts.has(
-      example.text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim(),
-    ),
-  )
-)
-  throw new Error('Evaluation overlaps fitting or validation.');
+assertDatasetSeparation(cases);
 let head, embeddings, embeddingMilliseconds;
 if (includeModel) {
   head = JSON.parse(

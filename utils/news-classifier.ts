@@ -6,12 +6,26 @@ import {
 } from '../shared/classification.ts';
 import { findTopicSignals, type TopicSignal } from './topic-rules.ts';
 
+function wordBounded(source: string) {
+  return new RegExp(`(?<![\\p{L}])(?:${source})(?![\\p{L}])`, 'gu');
+}
+
 // Explicit framing evidence. These are deliberately readable rules, not a
 // sentiment score: a cheerful word does not cancel a report of fresh harm.
-const recovery =
-  /recover(?:y|ing|ed|s)?|healing(?: journey)?|cured?|cures|successfully (?:treats?|treated)|successful treatment|cancer survival|new (?:\p{L}+ ){0,2}treatment|genesung|genesen|geheilt|heilt|heilung|erfolgreiche behandlung|neue (?:\p{L}+ ){0,2}therapie|rebuilt|rebuilding|wiederaufgebaut\p{L}*/gu;
-const improvement =
-  /reunit\p{L}*|rescued|brought safely home|found alive|ceasefire ends|ends the fighting|breakthrough|prevents?|overturns a wrongful|frees an innocent|vereint|wiedervereinigung|gerettet|lebend gefunden|waffenruhe beendet|durchbruch|verhindert|justizirrtum|kommt (?:\p{L}+ ){0,8}frei/gu;
+const outcomePatterns = [
+  {
+    framing: 'recovery' as const,
+    pattern: wordBounded(
+      'recover(?:y|ing|ed|s)?|healing(?: journey)?|cured?|cures|successfully (?:treats?|treated)|successful treatment|cancer survival|new (?:\\p{L}+ ){0,2}treatment|genesung|genesen|geheilt|heilt|heilung|erfolgreiche behandlung|neue (?:\\p{L}+ ){0,2}therapie|rebuilt|rebuilding|wiederaufgebaut\\p{L}*',
+    ),
+  },
+  {
+    framing: 'positive' as const,
+    pattern: wordBounded(
+      'reunit\\p{L}*|rescued|brought safely home|found alive|ceasefire ends|ends the fighting|breakthrough|prevents?|overturns a wrongful|frees an innocent|vereint|wiedervereinigung|gerettet|lebend gefunden|waffenruhe beendet|durchbruch|verhindert|justizirrtum|kommt (?:\\p{L}+ ){0,8}frei',
+    ),
+  },
+];
 const fictionOrAdvice =
   /murder mystery|fictional|detective novel|\bkrimi\b|fiktiv\p{L}*|(?:playing|role|rolle) (?:\p{L}+ ){0,5}(?:murderer|mord)|(?:guide|ratgeber|explains how|tipps).{0,100}(?:prepare|vorbereit|emergency kit)|(?:museum|exhibit|ausstellung|history|geschichte).{0,100}(?:world war|weltkrieg)/u;
 const uncertain =
@@ -19,17 +33,47 @@ const uncertain =
 const unresolved =
   /(?:remain|still|others|people).{0,35}missing|remain.{0,25}trapped|(?:noch |weiterhin )vermisst|andere menschen.{0,40}vermisst/u;
 const acuteHarm =
-  /killed|killing|kills?|dies?|died|dying|dead|fatal|bodies|raped|assaulted|domestic abuse|destroy(?:s|ed)?|wipes? out|eviction|layoffs?|(?:new|fresh) (?:attacks?|outbreak)|critically ill|todesopfer|getötet|gestorben|sterben|stirbt|töten|tötet|tote(?:n|r)?|vergewaltigt|häusliche gewalt|zerstört|vernichtet|zwangsräumung|lebensgefahr/u;
+  /^(?:killed|killing|kills?|dies?|died|dying|dead|deadly|fatal|bodies|raped|sexually assaulted|assaulted|domestic abuse|evictions?|layoffs?|new outbreak|critically ill|todesopfer|getötet|gestorben|sterben|stirbt|töten|tötet|tote(?:n|r)?|vergewaltigt|häusliche(?:r|n)? gewalt|zwangsräumung(?:en)?|lebensgefahr)$/u;
 const newHarm =
-  /(?:but|however|yet|despite|aber|jedoch|dennoch|trotzdem).{0,100}(?:killed|died|dead|attacks?|injured|failed|sterben|gestorben|getötet|verletzt|schlägt fehl)|(?:fresh|new|erneute|neue) (?:attacks?|bombings?|luftangriffe)|(?:treatment|therapy|behandlung|therapie).{0,60}(?:failed|fails|schlägt fehl|gescheitert)/u;
+  /(?<![\p{L}])(?:but|however|yet|despite|aber|jedoch|dennoch|trotzdem)(?![\p{L}]).{0,100}(?<![\p{L}])(?:killed|died|dead|attacks?|injured|failed|sterben|gestorben|getötet|verletzt|schlägt fehl)(?![\p{L}])|(?<![\p{L}])(?:fresh|new|erneute|neue) (?:attacks?|bombings?|luftangriffe)(?![\p{L}])|(?<![\p{L}])(?:treatment|therapy|behandlung|therapie)(?![\p{L}]).{0,60}(?<![\p{L}])(?:failed|fails|schlägt fehl|gescheitert)(?![\p{L}])/u;
 const pastContext =
   /\bafter\b|\bsince\b|\bfollowing\b|\bamid\b|\bfrom the\b|\bnach\b|\bseit\b|\btrotz\b/u;
 const noHarm =
   /no (?:one|body) (?:was |is )?(?:hurt|injured|killed)|niemand (?:wurde |ist )?verletzt/u;
 const sports =
-  /football|soccer|basketball|fußball|fussball|sport|bayern|match|finale?/u;
+  /(?<![\p{L}])(?:football|soccer|basketball|fußball\p{L}*|fussball\p{L}*|sports?|fc bayern|match(?:es)?|finale?)(?![\p{L}])/u;
 const realEvent =
   /\b(?:real|actual|tatsächlich)\b|(?:actor|actress|author|director|schauspieler\p{L}*|regisseur\p{L}*).{0,80}(?:was|wurde|ist).{0,30}(?:murdered|killed|injured|ermordet|getötet|verletzt)/u;
+
+const segmenters = new Map<string, Intl.Segmenter>();
+
+function sentenceSegmenter(language: string): Intl.Segmenter {
+  const locale = language.toLowerCase().startsWith('de') ? 'de' : 'en';
+  let segmenter = segmenters.get(locale);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
+    segmenters.set(locale, segmenter);
+  }
+  return segmenter;
+}
+
+function* sentenceSpans(cased: string, readable: string, language: string) {
+  const segmenter = sentenceSegmenter(language);
+  let offset = 0;
+  for (const part of cased.matchAll(/[^\n;]+|[\n;]/gu)) {
+    const chunk = part[0];
+    if (chunk === '\n' || chunk === ';') {
+      offset += chunk.length;
+      continue;
+    }
+    for (const { segment } of segmenter.segment(chunk)) {
+      const length = segment.toLowerCase().length;
+      const text = readable.slice(offset, offset + length);
+      if (text.trim()) yield { text, start: offset };
+      offset += length;
+    }
+  }
+}
 
 const idioms = [
   /\bcrash course\b/gu,
@@ -42,8 +86,8 @@ const idioms = [
   /\babsturz der anwendung\b/gu,
 ];
 
-function normalize(text: string) {
-  return text.normalize('NFKC').toLowerCase().replace(/[’‘]/gu, "'");
+function cleanUnicode(text: string) {
+  return text.normalize('NFKC').replace(/[’‘]/gu, "'");
 }
 
 function isNegated(text: string, index: number) {
@@ -69,15 +113,8 @@ interface Outcome {
 
 function findOutcomes(text: string): Outcome[] {
   const outcomes: Outcome[] = [];
-  for (const [pattern, framing] of [
-    [recovery, 'recovery'],
-    [improvement, 'positive'],
-  ] as const) {
-    const bounded = new RegExp(
-      `(?<![\\p{L}])(?:${pattern.source})(?![\\p{L}])`,
-      'gu',
-    );
-    for (const match of text.matchAll(bounded)) {
+  for (const { pattern, framing } of outcomePatterns) {
+    for (const match of text.matchAll(pattern)) {
       const prefix = text.slice(Math.max(0, match.index - 65), match.index);
       const hopedFor =
         /(?:hope[sd]? (?:for|of|to)|hoping (?:for|to)|could|might|may|hoff(?:t|en) auf|könnten?|wünsch(?:t|en) sich)\s+(?:[\p{L}]+\s+){0,2}$/u.test(
@@ -111,19 +148,20 @@ function isLaterHarm(text: string) {
 }
 
 function reasonsFor(signals: TopicSignal[]): DetectionReason[] {
-  return signals
-    .filter(
-      (signal, index) =>
-        signals.findIndex(
-          (other) =>
-            other.category === signal.category && other.term === signal.term,
-        ) === index,
-    )
-    .map(({ category, term }) => ({ category, term }));
+  const seen = new Set<string>();
+  const reasons: DetectionReason[] = [];
+  for (const { category, term } of signals) {
+    const key = `${category}\0${term}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    reasons.push({ category, term });
+  }
+  return reasons;
 }
 
 export function assessText(text: string, language = ''): TextAssessment {
-  const original = normalize(text);
+  const cased = cleanUnicode(text);
+  const original = cased.toLowerCase();
   let readable = original;
   for (const idiom of idioms)
     readable = readable.replace(idiom, (match) => ' '.repeat(match.length));
@@ -176,9 +214,11 @@ export function assessText(text: string, language = ''): TextAssessment {
     signals: TopicSignal[];
     start: number;
   }[] = [];
-  for (const match of readable.matchAll(/[^.!?\n;]+/gu)) {
-    const sentence = match[0];
-    const offset = match.index;
+  for (const { text: sentence, start: offset } of sentenceSpans(
+    cased,
+    readable,
+    language,
+  )) {
     const local = active.filter(
       (signal) =>
         signal.index >= offset && signal.index < offset + sentence.length,

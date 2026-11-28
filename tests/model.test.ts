@@ -11,7 +11,8 @@ import {
 } from '../model/classifier.ts';
 import { inspectModelAssets } from '../model/asset-files.ts';
 import { isModelMessage, isModelReply } from '../shared/model-messages.ts';
-import { trainingExamples } from '../model/training-data.ts';
+import { LruCache } from '../shared/lru-cache.ts';
+import { assertDatasetSeparation } from '../model/training-data.ts';
 import { evaluationCases } from '../evaluation/cases.ts';
 import { additionalCases } from '../evaluation/additional-cases.ts';
 
@@ -42,26 +43,20 @@ test('close class scores become review without fabricated word explanations', ()
 });
 
 test('fitting and validation groups are disjoint and exclude both evaluation sets', () => {
-  const normalize = (text: string) =>
-    text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
-  const trainingTexts = new Set(
-    trainingExamples.map((example) => normalize(example.text)),
+  assert.doesNotThrow(() =>
+    assertDatasetSeparation([...evaluationCases, ...additionalCases]),
   );
-  assert.ok(
-    [...evaluationCases, ...additionalCases].every(
-      (example) => !trainingTexts.has(normalize(example.text)),
-    ),
-  );
-  const trainGroups = new Set(
-    trainingExamples
-      .filter((example) => example.split === 'train')
-      .map((example) => example.group),
-  );
-  assert.ok(
-    trainingExamples
-      .filter((example) => example.split === 'validation')
-      .every((example) => !trainGroups.has(example.group)),
-  );
+});
+
+test('LruCache evicts the least recently used entry', () => {
+  const cache = new LruCache<string, number>(2);
+  cache.set('a', 1);
+  cache.set('b', 2);
+  assert.equal(cache.get('a'), 1);
+  cache.set('c', 3);
+  assert.equal(cache.has('b'), false);
+  assert.equal(cache.get('a'), 1);
+  assert.equal(cache.get('c'), 3);
 });
 
 test('the asset cap includes all files recursively and rejects exactly the limit', async (t) => {

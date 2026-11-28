@@ -137,6 +137,12 @@ const boundaries = [
     'flag',
   ],
   ['La guerre et le cancer.', 'fr', 'review'],
+  ['An attack on public transport.', 'en', 'review'],
+  ['Police finally arrested a suspect after the attack.', 'en', 'review'],
+  ['Ein Angriff in Bayern.', 'de', 'review'],
+  ['FC Bayern improves their attack.', 'en', 'leave'],
+  ['An attack in the U.S. left two people injured.', 'en', 'flag'],
+  ['Ein Angriff um 14.30 Uhr hat mehrere Menschen verletzt.', 'de', 'flag'],
 ] as const;
 
 for (const [text, language, decision] of boundaries) {
@@ -144,3 +150,11 @@ for (const [text, language, decision] of boundaries) {
     assert.equal(assessText(text, language).decision, decision);
   });
 }
+
+test('heart attack does not emit a spurious violence reason for attack', () => {
+  const result = assessText('The mayor suffered a heart attack.', 'en');
+  assert.equal(result.decision, 'flag');
+  assert.deepEqual(result.reasons, [
+    { category: 'health', term: 'heart attack' },
+  ]);
+});

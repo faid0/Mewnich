@@ -508,3 +508,58 @@ for (const action of ['edit', 'dispose'] as const) {
     });
   }
 }
+
+test('style/class jitter and excluded-subtree edits do not starve an in-flight scan', async (t) => {
+  const { assessText } = await import('../utils/news-classifier.ts');
+  const document = page(
+    t,
+    '<nav><span id="nav-clock">12:00</span></nav><p id="story">A fatal crash.</p>',
+  );
+  let release: () => void = () => {};
+  let signal: AbortSignal | undefined;
+  let calls = 0;
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    classifyBatch: (inputs, currentSignal) => {
+      calls++;
+      signal = currentSignal;
+      return new Promise((resolve) => {
+        release = () =>
+          resolve(
+            inputs.map((input) => assessText(input.text, input.language)),
+          );
+      });
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  document.querySelector('#nav-clock')!.textContent = '12:01';
+  document.querySelector('#story')!.className = 'hovered';
+  await Promise.resolve();
+  assert.equal(signal?.aborted, false);
+  assert.equal(detector.mode, 'model');
+  assert.equal(calls, 1);
+  release();
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 1);
+});
+
+test('snippet anchoring prefers whole-word matches over substrings', (t) => {
+  const document = page(
+    t,
+    `<p>An award-winning documentary covers ${'daily life in the valley. '.repeat(16)}Then war broke out.</p>`,
+  );
+  const result = scanPageText(document);
+  assert.equal(result.matches.length, 1);
+  assert.match(result.matches[0]!.passage.text, /war broke out/i);
+});
+
+test('repeated boilerplate does not exhaust the unique passage limit', (t) => {
+  const document = page(
+    t,
+    `${'<p>Read more</p>'.repeat(1600)}<p>A fatal car crash.</p>`,
+  );
+  const extracted = extractPageText(document);
+  assert.equal(extracted.limited, false);
+  assert.equal(extracted.units.length, 2);
+});
