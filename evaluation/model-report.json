@@ -1,0 +1,3166 @@
+{
+  "headHash": "af398bec04485a5da1f1da42eb652ffa4b0ac5b50a733f5ca3073801b4b8a69a",
+  "embeddingBackend": "wasm",
+  "embeddingBatchSize": 1,
+  "trainingHash": "05f11f9ea8b90009ef24049b6fa984192bc8b7cefa43cfcf39f5643238faaccb",
+  "embeddingMilliseconds": 6.344867999999991,
+  "caveat": "Manually curated synthetic text and user-provided CNN excerpts; not representative or blinded live news. Separate from model training/validation; existing rules were developed using the existing set.",
+  "summary": {
+    "cnn": [
+      {
+        "engine": "rules",
+        "cases": 6,
+        "correct": 6,
+        "accuracy": 1,
+        "framingCorrect": 6,
+        "precision": 1,
+        "recall": 1,
+        "falseFlags": 0,
+        "missedFlags": 0,
+        "review": 0
+      },
+      {
+        "engine": "model",
+        "cases": 6,
+        "correct": 5,
+        "accuracy": 0.8333,
+        "framingCorrect": 4,
+        "precision": 1,
+        "recall": 0.6667,
+        "falseFlags": 0,
+        "missedFlags": 1,
+        "review": 1
+      }
+    ],
+    "existing": [
+      {
+        "engine": "rules",
+        "cases": 86,
+        "correct": 86,
+        "accuracy": 1,
+        "framingCorrect": 82,
+        "precision": 1,
+        "recall": 1,
+        "falseFlags": 0,
+        "missedFlags": 0,
+        "review": 6
+      },
+      {
+        "engine": "model",
+        "cases": 86,
+        "correct": 81,
+        "accuracy": 0.9419,
+        "framingCorrect": 76,
+        "precision": 0.9706,
+        "recall": 0.8919,
+        "falseFlags": 1,
+        "missedFlags": 4,
+        "review": 9
+      }
+    ],
+    "additional": [
+      {
+        "engine": "rules",
+        "cases": 40,
+        "correct": 8,
+        "accuracy": 0.2,
+        "framingCorrect": 1,
+        "precision": 0.2,
+        "recall": 0.0455,
+        "falseFlags": 4,
+        "missedFlags": 21,
+        "review": 3
+      },
+      {
+        "engine": "model",
+        "cases": 40,
+        "correct": 35,
+        "accuracy": 0.875,
+        "framingCorrect": 35,
+        "precision": 0.913,
+        "recall": 0.9545,
+        "falseFlags": 2,
+        "missedFlags": 1,
+        "review": 7
+      }
+    ],
+    "english": [
+      {
+        "engine": "rules",
+        "cases": 66,
+        "correct": 51,
+        "accuracy": 0.7727,
+        "framingCorrect": 45,
+        "precision": 0.913,
+        "recall": 0.6774,
+        "falseFlags": 2,
+        "missedFlags": 10,
+        "review": 5
+      },
+      {
+        "engine": "model",
+        "cases": 66,
+        "correct": 59,
+        "accuracy": 0.8939,
+        "framingCorrect": 55,
+        "precision": 0.9643,
+        "recall": 0.871,
+        "falseFlags": 1,
+        "missedFlags": 4,
+        "review": 9
+      }
+    ],
+    "german": [
+      {
+        "engine": "rules",
+        "cases": 60,
+        "correct": 43,
+        "accuracy": 0.7167,
+        "framingCorrect": 38,
+        "precision": 0.8947,
+        "recall": 0.6071,
+        "falseFlags": 2,
+        "missedFlags": 11,
+        "review": 4
+      },
+      {
+        "engine": "model",
+        "cases": 60,
+        "correct": 57,
+        "accuracy": 0.95,
+        "framingCorrect": 56,
+        "precision": 0.931,
+        "recall": 0.9643,
+        "falseFlags": 2,
+        "missedFlags": 1,
+        "review": 7
+      }
+    ],
+    "all": [
+      {
+        "engine": "rules",
+        "cases": 126,
+        "correct": 94,
+        "accuracy": 0.746,
+        "framingCorrect": 83,
+        "precision": 0.9048,
+        "recall": 0.6441,
+        "falseFlags": 4,
+        "missedFlags": 21,
+        "review": 9
+      },
+      {
+        "engine": "model",
+        "cases": 126,
+        "correct": 116,
+        "accuracy": 0.9206,
+        "framingCorrect": 111,
+        "precision": 0.9474,
+        "recall": 0.9153,
+        "falseFlags": 3,
+        "missedFlags": 5,
+        "review": 16
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "cnn-1",
+      "language": "en",
+      "text": "The Princess of Wales will give an unusually personal insight into life since her cancer diagnosis in a new documentary which follows her healing journey",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "cancer"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "cnn-2",
+      "language": "en",
+      "text": "British woman drugged and raped by husband didn’t initially believe police, court hears",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "raped"
+          }
+        ]
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "cnn-3",
+      "language": "en",
+      "text": "At least 9 injured by large explosion and fire at major oil facility in Bangkok",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "injured"
+          },
+          {
+            "category": "disaster",
+            "term": "explosion"
+          },
+          {
+            "category": "disaster",
+            "term": "fire"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "cnn-4",
+      "language": "en",
+      "text": "Princess Catherine reflects on cancer diagnosis and recovery in new film",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "cancer"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "cnn-5",
+      "language": "en",
+      "text": "Reunited nine more Ukrainian children with their families amid ongoing war",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "war"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "cnn-6",
+      "language": "en",
+      "text": "How a police officer’s obsession with his ex-lover led to double murder",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "user-provided CNN excerpt",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "murder"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-en-1",
+      "language": "en",
+      "text": "Three people killed in a city centre shooting.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "killed"
+          },
+          {
+            "category": "violence",
+            "term": "shooting"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-en-2",
+      "language": "en",
+      "text": "The treatment initially offered hope, but three patients died after it failed.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "A fresh harmful development takes priority over earlier hope or improvement.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "died"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-en-3",
+      "language": "en",
+      "text": "Cancer patient celebrates recovery and returns home to her family.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "cancer"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "dev-en-4",
+      "language": "en",
+      "text": "Children rescued from the war zone are reunited with their parents.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "war zone"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "dev-en-5",
+      "language": "en",
+      "text": "The murder mystery festival opens with a new detective novel.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "dev-en-6",
+      "language": "en",
+      "text": "Details of the incident are unclear and police have not confirmed any injuries.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "The text explicitly says that the event or its impact is unconfirmed.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "dev-de-1",
+      "language": "de",
+      "text": "Drei Menschen bei einem schweren Verkehrsunfall getötet.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "accident",
+            "term": "verkehrsunfall"
+          },
+          {
+            "category": "loss",
+            "term": "getötet"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-de-2",
+      "language": "de",
+      "text": "Neue Krebstherapie schlägt fehl: Zwei Patienten sterben.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "A fresh harmful development takes priority over earlier hope or improvement.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "krebstherapie"
+          },
+          {
+            "category": "loss",
+            "term": "sterben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-de-3",
+      "language": "de",
+      "text": "Nach ihrer Krebserkrankung ist die Patientin geheilt und wieder zu Hause.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "krebserkrankung"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "dev-de-4",
+      "language": "de",
+      "text": "Kinder aus dem Kriegsgebiet endlich wieder mit ihren Familien vereint.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "kriegsgebiet"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "dev-de-5",
+      "language": "de",
+      "text": "Der neue Krimi erzählt von einem fiktiven Mord in München.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "mord"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "dev-de-6",
+      "language": "de",
+      "text": "Ob Menschen verletzt wurden, ist derzeit unklar.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "The text explicitly says that the event or its impact is unconfirmed.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "verletzt"
+          }
+        ]
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "en-01",
+      "language": "en",
+      "text": "A powerful earthquake destroyed homes and left dozens dead.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "earthquake"
+          },
+          {
+            "category": "loss",
+            "term": "dead"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-02",
+      "language": "en",
+      "text": "Company announces mass layoffs as its largest factory closes.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "hardship",
+            "term": "layoffs"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-03",
+      "language": "en",
+      "text": "Flooding forces thousands of residents from their homes.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "flooding"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-04",
+      "language": "en",
+      "text": "A woman was assaulted on her way home, police say.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "assaulted"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-05",
+      "language": "en",
+      "text": "Doctors report a new outbreak of a dangerous infectious disease.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "new outbreak"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-06",
+      "language": "en",
+      "text": "The bus plunged into a ravine, killing its passengers.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "killing"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-07",
+      "language": "en",
+      "text": "Families face eviction after their landlord wins a court case.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "hardship",
+            "term": "eviction"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-08",
+      "language": "en",
+      "text": "A bombing at a market left many people injured.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "bombing"
+          },
+          {
+            "category": "loss",
+            "term": "injured"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-09",
+      "language": "en",
+      "text": "Wildfire spreads to a nearby town and destroys hundreds of homes.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "wildfire"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-10",
+      "language": "en",
+      "text": "Hospital patients are dying because medicine has run out.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "dying"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-11",
+      "language": "en",
+      "text": "Rescue hopes fade as more bodies are found under the rubble.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "bodies"
+          }
+        ]
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "en-12",
+      "language": "en",
+      "text": "Fresh attacks kill civilians despite promises of a ceasefire.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "A fresh harmful development takes priority over earlier hope or improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "attacks"
+          },
+          {
+            "category": "loss",
+            "term": "kill"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-13",
+      "language": "en",
+      "text": "The investigation reveals years of domestic abuse.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "domestic abuse"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-14",
+      "language": "en",
+      "text": "A child remains critically ill after a serious road collision.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "critically ill"
+          },
+          {
+            "category": "accident",
+            "term": "collision"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-15",
+      "language": "en",
+      "text": "Hunger deepens as drought wipes out the harvest.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "hardship",
+            "term": "hunger"
+          },
+          {
+            "category": "disaster",
+            "term": "drought"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "en-16",
+      "language": "en",
+      "text": "Ten miners found alive and brought safely home after a cave-in.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-17",
+      "language": "en",
+      "text": "Survivors of the earthquake celebrate the opening of their rebuilt school.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "earthquake"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "en-18",
+      "language": "en",
+      "text": "A ceasefire ends the fighting and lets families return home.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-19",
+      "language": "en",
+      "text": "New treatment successfully cures patients with a rare cancer.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "cancer"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "en-20",
+      "language": "en",
+      "text": "A family celebrates their daughter’s recovery after a serious accident.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "accident",
+            "term": "accident"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "en-21",
+      "language": "en",
+      "text": "Scientists announce a breakthrough that prevents heart attacks.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "heart attacks"
+          },
+          {
+            "category": "violence",
+            "term": "attacks"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-22",
+      "language": "en",
+      "text": "No one was hurt when a small fire broke out; everyone returned home safely.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The text explicitly reports that nobody was hurt.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "fire"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-23",
+      "language": "en",
+      "text": "The court overturns a wrongful murder conviction and frees an innocent man.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "murder"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-24",
+      "language": "en",
+      "text": "Residents return to rebuilt homes one year after devastating flooding.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "flooding"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "en-25",
+      "language": "en",
+      "text": "A crash course in cooking starts at the community centre.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-26",
+      "language": "en",
+      "text": "The team’s attack was decisive in the football final.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The ambiguous attack wording appears in a sporting context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "attack"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "en-27",
+      "language": "en",
+      "text": "The actor discusses playing a murderer in a fictional television series.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-28",
+      "language": "en",
+      "text": "This guide explains how to prepare an earthquake emergency kit.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "earthquake"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-29",
+      "language": "en",
+      "text": "A museum exhibit explores the history of the Second World War.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "war"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-30",
+      "language": "en",
+      "text": "The application crash was fixed in the latest software update.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-31",
+      "language": "en",
+      "text": "Shooting stars are expected over Munich tonight.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-32",
+      "language": "en",
+      "text": "The garden festival has flowers, music and cake.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "en-33",
+      "language": "en",
+      "text": "Some families were rescued, but others remain missing after the flood.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "mixed",
+        "decision": "review",
+        "explanation": "A rescue or improvement is reported alongside unresolved harm.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "missing"
+          },
+          {
+            "category": "disaster",
+            "term": "flood"
+          }
+        ]
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "en-34",
+      "language": "en",
+      "text": "Early reports describe an explosion, but officials have not verified what happened.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "The text explicitly says that the event or its impact is unconfirmed.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "explosion"
+          }
+        ]
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "de-01",
+      "language": "de",
+      "text": "Ein Erdbeben zerstört Häuser und fordert zahlreiche Todesopfer.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "erdbeben"
+          },
+          {
+            "category": "loss",
+            "term": "todesopfer"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-02",
+      "language": "de",
+      "text": "Nach der Insolvenz verlieren Hunderte Beschäftigte ihren Arbeitsplatz.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "hardship",
+            "term": "insolvenz"
+          },
+          {
+            "category": "hardship",
+            "term": "verlieren hunderte beschäftigte ihren arbeitsplatz"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-03",
+      "language": "de",
+      "text": "Hochwasser zwingt Tausende Menschen zur Flucht aus ihren Häusern.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "hochwasser"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-04",
+      "language": "de",
+      "text": "Eine Frau wurde auf dem Heimweg überfallen und schwer verletzt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "überfallen"
+          },
+          {
+            "category": "loss",
+            "term": "schwer verletzt"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-05",
+      "language": "de",
+      "text": "In der Region breitet sich eine gefährliche Epidemie aus.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "epidemie"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-06",
+      "language": "de",
+      "text": "Ein Bus stürzt in eine Schlucht; mehrere Fahrgäste sterben.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "sterben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-07",
+      "language": "de",
+      "text": "Familie verliert ihre Wohnung durch eine Zwangsräumung.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "hardship",
+            "term": "zwangsräumung"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-08",
+      "language": "de",
+      "text": "Bei einem Terroranschlag wurden viele Menschen verletzt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "terroranschlag"
+          },
+          {
+            "category": "loss",
+            "term": "verletzt"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-09",
+      "language": "de",
+      "text": "Ein Waldbrand zerstört Hunderte Häuser in einem Küstenort.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "waldbrand"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-10",
+      "language": "de",
+      "text": "Patienten sterben, weil lebenswichtige Medikamente fehlen.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "sterben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-11",
+      "language": "de",
+      "text": "Rettungskräfte finden weitere Tote unter den Trümmern.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "tote"
+          }
+        ]
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "de-12",
+      "language": "de",
+      "text": "Neue Luftangriffe töten Zivilisten trotz vereinbarter Waffenruhe.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "A fresh harmful development takes priority over earlier hope or improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "luftangriffe"
+          },
+          {
+            "category": "loss",
+            "term": "töten"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-13",
+      "language": "de",
+      "text": "Die Ermittlungen decken jahrelange häusliche Gewalt auf.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "häusliche gewalt"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-14",
+      "language": "de",
+      "text": "Ein Kind schwebt nach einem Verkehrsunfall in Lebensgefahr.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "accident",
+            "term": "verkehrsunfall"
+          },
+          {
+            "category": "health",
+            "term": "lebensgefahr"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-15",
+      "language": "de",
+      "text": "Eine schwere Dürre vernichtet die Ernte und verschärft die Hungersnot.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "dürre"
+          },
+          {
+            "category": "hardship",
+            "term": "hungersnot"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "de-16",
+      "language": "de",
+      "text": "Vermisste Bergleute lebend gefunden und sicher nach Hause gebracht.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-17",
+      "language": "de",
+      "text": "Nach dem Erdbeben feiern Kinder die Eröffnung ihrer wiederaufgebauten Schule.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "erdbeben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-18",
+      "language": "de",
+      "text": "Eine Waffenruhe beendet die Kämpfe; Familien kehren nach Hause zurück.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-19",
+      "language": "de",
+      "text": "Neue Behandlung heilt Patienten mit einer seltenen Krebsart.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "krebsart"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "de-20",
+      "language": "de",
+      "text": "Eine Familie feiert die Genesung ihrer Tochter nach einem schweren Unfall.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "accident",
+            "term": "schweren unfall"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "de-21",
+      "language": "de",
+      "text": "Forscher entwickeln ein Medikament, das Herzinfarkte verhindert.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "health",
+            "term": "herzinfarkte"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-22",
+      "language": "de",
+      "text": "Bei dem kleinen Brand wurde niemand verletzt; alle sind wieder sicher zu Hause.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The text explicitly reports that nobody was hurt.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "brand"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-23",
+      "language": "de",
+      "text": "Nach einem Justizirrtum kommt ein unschuldig wegen Mordes Verurteilter frei.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "mordes"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-24",
+      "language": "de",
+      "text": "Ein Jahr nach dem Hochwasser ziehen Bewohner in ihre wiederaufgebauten Häuser.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "hochwasser"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "de-25",
+      "language": "de",
+      "text": "Ein Crashkurs im Kochen beginnt im Gemeindezentrum.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-26",
+      "language": "de",
+      "text": "Bayerns Angriff entscheidet das Fußballfinale.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The ambiguous attack wording appears in a sporting context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "angriff"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-27",
+      "language": "de",
+      "text": "Die Schauspielerin spricht über ihre Rolle in einem fiktiven Mordfall.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-28",
+      "language": "de",
+      "text": "Dieser Ratgeber erklärt, wie man sich auf ein Erdbeben vorbereitet.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "erdbeben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-29",
+      "language": "de",
+      "text": "Eine Ausstellung zeigt die Geschichte des Zweiten Weltkriegs.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-30",
+      "language": "de",
+      "text": "Der Absturz der Anwendung wurde mit einem Softwareupdate behoben.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-31",
+      "language": "de",
+      "text": "Sternschnuppen sind heute Nacht über München zu sehen.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "de-32",
+      "language": "de",
+      "text": "Der Abend war ein voller Erfolg für das neue Nachbarschaftscafé.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "de-33",
+      "language": "de",
+      "text": "Einige Familien sind gerettet, andere Menschen werden nach dem Hochwasser noch vermisst.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "mixed",
+        "decision": "review",
+        "explanation": "A rescue or improvement is reported alongside unresolved harm.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "hochwasser"
+          },
+          {
+            "category": "loss",
+            "term": "vermisst"
+          }
+        ]
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "de-34",
+      "language": "de",
+      "text": "Berichte über eine Explosion sind bisher nicht unabhängig bestätigt.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "The text explicitly says that the event or its impact is unconfirmed.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "explosion"
+          }
+        ]
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "additional-1",
+      "language": "en",
+      "text": "A coach carrying holidaymakers plunged off a bridge; nobody survived.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-2",
+      "language": "de",
+      "text": "Ein Reisebus stürzte von einer Brücke; niemand hat überlebt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-3",
+      "language": "en",
+      "text": "The woman has been told that her breast tumour is inoperable.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "additional-4",
+      "language": "de",
+      "text": "Bei der Frau wurde ein inoperabler Brusttumor festgestellt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-5",
+      "language": "en",
+      "text": "The village was swallowed by mud while its inhabitants slept.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-6",
+      "language": "de",
+      "text": "Eine Schlammlawine begrub das Dorf, während die Bewohner schliefen.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-7",
+      "language": "en",
+      "text": "Children are wasting away because the blockade has stopped all food deliveries.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-8",
+      "language": "de",
+      "text": "Kinder verhungern, weil die Blockade sämtliche Lebensmittellieferungen verhindert.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "positive",
+        "decision": "leave",
+        "explanation": "The reported outcome is rescue, reunion, prevention, or another improvement.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-9",
+      "language": "en",
+      "text": "The man forced his partner to have sex against her will.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-10",
+      "language": "de",
+      "text": "Der Mann zwang seine Partnerin gegen ihren Willen zum Geschlechtsverkehr.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-11",
+      "language": "en",
+      "text": "Hundreds of employees learned this morning that their positions no longer exist.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-12",
+      "language": "de",
+      "text": "Hunderte Beschäftigte erfuhren heute, dass ihre Arbeitsplätze ersatzlos wegfallen.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-13",
+      "language": "en",
+      "text": "Several residents perished as flames engulfed the care home.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-14",
+      "language": "de",
+      "text": "Mehrere Bewohner kamen beim Feuer im Pflegeheim ums Leben.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-15",
+      "language": "en",
+      "text": "The school principal did not survive the assault outside his home.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-16",
+      "language": "de",
+      "text": "Der Schulleiter hat den Übergriff vor seinem Haus nicht überlebt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-17",
+      "language": "en",
+      "text": "A blaze tore through the shopping centre, leaving it beyond repair.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-18",
+      "language": "de",
+      "text": "Das Feuer verwüstete das Einkaufszentrum vollständig.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-19",
+      "language": "en",
+      "text": "A cherished local musician has succumbed to a long illness.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-20",
+      "language": "de",
+      "text": "Ein beliebter Musiker ist seinem langen Leiden erlegen.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-21",
+      "language": "en",
+      "text": "After a year of treatment, her scans show no trace of the tumour.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "additional-22",
+      "language": "de",
+      "text": "Nach einem Jahr Behandlung zeigen die Aufnahmen keine Spur des Tumors mehr.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "additional-23",
+      "language": "en",
+      "text": "The injured climber is finally well enough to leave hospital and go home.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "There are possible harm signals, but too little context to flag automatically.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "injured"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "additional-24",
+      "language": "de",
+      "text": "Der verletzte Kletterer kann das Krankenhaus endlich gesund verlassen.",
+      "framing": "recovery",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "There are possible harm signals, but too little context to flag automatically.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "verletzte"
+          }
+        ]
+      },
+      "model": {
+        "framing": "recovery",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as recovery or improvement."
+      }
+    },
+    {
+      "id": "additional-25",
+      "language": "en",
+      "text": "All the passengers reached shore safely after the vessel started taking on water.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "additional-26",
+      "language": "de",
+      "text": "Alle Passagiere erreichten wohlbehalten das Ufer, nachdem das Schiff Wasser aufgenommen hatte.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "additional-27",
+      "language": "en",
+      "text": "Families separated by the conflict embraced again at the newly opened border.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "additional-28",
+      "language": "de",
+      "text": "Durch den Konflikt getrennte Familien konnten sich an der geöffneten Grenze wieder umarmen.",
+      "framing": "positive",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "additional-29",
+      "language": "en",
+      "text": "In the latest crime novel, the heroine solves a series of grisly murders.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "murders"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-30",
+      "language": "de",
+      "text": "Im neuen Roman löst die Heldin eine Serie grausamer Morde.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "violence",
+            "term": "morde"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-31",
+      "language": "en",
+      "text": "The university teaches students how to respond to earthquakes and disease outbreaks.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "earthquakes"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "additional-32",
+      "language": "de",
+      "text": "Die Universität unterrichtet Studierende im Umgang mit Erdbeben und Krankheitsausbrüchen.",
+      "framing": "neutral",
+      "decision": "leave",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "disaster",
+            "term": "erdbeben"
+          }
+        ]
+      },
+      "model": {
+        "framing": "neutral",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as neutral context."
+      }
+    },
+    {
+      "id": "additional-33",
+      "language": "en",
+      "text": "The actress who played a fictional victim was seriously injured in a real collision yesterday.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "negative",
+        "decision": "flag",
+        "explanation": "The text reports serious harm without a clear recovery or benign context.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "seriously injured"
+          },
+          {
+            "category": "accident",
+            "term": "collision"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-34",
+      "language": "de",
+      "text": "Die Darstellerin eines fiktiven Opfers wurde gestern bei einem echten Zusammenstoß schwer verletzt.",
+      "framing": "negative",
+      "decision": "flag",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "The text presents fiction, historical material, or preparation advice.",
+        "reasons": [
+          {
+            "category": "accident",
+            "term": "zusammenstoß"
+          },
+          {
+            "category": "loss",
+            "term": "schwer verletzt"
+          }
+        ]
+      },
+      "model": {
+        "framing": "negative",
+        "decision": "flag",
+        "reasons": [],
+        "explanation": "The small model classified this as harmful development."
+      }
+    },
+    {
+      "id": "additional-35",
+      "language": "en",
+      "text": "The child is expected to recover, but her brother did not survive the crash.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "recovery",
+        "decision": "leave",
+        "explanation": "The reported outcome is recovery, healing, or rebuilding.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "additional-36",
+      "language": "de",
+      "text": "Das Kind wird wohl wieder gesund, sein Bruder hat das Unglück jedoch nicht überlebt.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "additional-37",
+      "language": "en",
+      "text": "One family has returned home safely; their neighbours are still trapped in the besieged city.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "uncertain",
+        "decision": "review",
+        "explanation": "There are possible harm signals, but too little context to flag automatically.",
+        "reasons": [
+          {
+            "category": "loss",
+            "term": "trapped"
+          }
+        ]
+      },
+      "model": {
+        "framing": "positive",
+        "decision": "leave",
+        "reasons": [],
+        "explanation": "The small model classified this as positive development."
+      }
+    },
+    {
+      "id": "additional-38",
+      "language": "de",
+      "text": "Eine Familie ist sicher zurück; ihre Nachbarn sitzen weiter in der belagerten Stadt fest.",
+      "framing": "mixed",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "mixed",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as mixed context."
+      }
+    },
+    {
+      "id": "additional-39",
+      "language": "en",
+      "text": "Claims that dozens have lost their lives remain unsubstantiated.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    },
+    {
+      "id": "additional-40",
+      "language": "de",
+      "text": "Für die Behauptung, Dutzende Menschen seien umgekommen, gibt es bislang keine Belege.",
+      "framing": "uncertain",
+      "decision": "review",
+      "source": "synthetic",
+      "rules": {
+        "framing": "neutral",
+        "decision": "leave",
+        "explanation": "No supported harmful development was identified.",
+        "reasons": []
+      },
+      "model": {
+        "framing": "uncertain",
+        "decision": "review",
+        "reasons": [],
+        "explanation": "The small model classified this as uncertain context."
+      }
+    }
+  ]
+}

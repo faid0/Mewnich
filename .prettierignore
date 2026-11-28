@@ -2,6 +2,7 @@ node_modules/
 .output/
 .wxt/
 .cache/
+model/head.json
 coverage/
 web-ext-artifacts/
 package-lock.json

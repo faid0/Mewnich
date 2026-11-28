@@ -1,6 +1,6 @@
 {
   "name": "mewnich",
-  "description": "A calmer way to browse, with cute cats and uplifting news from Munich.",
+  "description": "Local English and German news detection for calmer browsing.",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,11 @@
     "zip:firefox": "wxt zip -b firefox",
     "check": "wxt prepare && tsc --noEmit",
     "test": "node --experimental-strip-types --test --experimental-test-isolation=none tests/*.test.ts",
-    "evaluate": "node --experimental-strip-types scripts/evaluate.ts",
+    "evaluate": "node --experimental-strip-types scripts/evaluate.mjs",
+    "model:download": "node scripts/download-model.mjs",
+    "model:train": "node --experimental-strip-types scripts/train-model.mjs",
+    "model:setup": "npm run model:download",
+    "evaluate:model": "npm run evaluate -- --model",
     "test:browser": "npm run build && node scripts/browser-smoke.mjs",
     "demo": "node scripts/serve-demo.mjs",
     "format": "prettier --write .",
@@ -27,11 +31,16 @@
     "@types/jsdom": "^27.0.0",
     "@types/node": "^22.20.7",
     "jsdom": "^27.4.0",
+    "ml-logistic-regression": "^2.0.0",
+    "ml-matrix": "^6.15.1",
     "playwright-core": "^1.65.1",
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8",
     "web-ext": "^10.8.0",
     "wxt": "^0.21.5"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0"
   }
 }

@@ -4,8 +4,9 @@ import { createServer } from 'node:http';
 const file = new URL('../tests/fixtures/news.html', import.meta.url);
 const server = createServer(async (_request, response) => {
   try {
+    const html = await readFile(file);
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    response.end(await readFile(file));
+    response.end(html);
   } catch (error) {
     console.error(error);
     response.writeHead(500);

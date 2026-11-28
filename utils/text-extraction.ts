@@ -1,4 +1,4 @@
-import { maxTextLength } from '../shared/classification.ts';
+import { maxTextLength, type TextInput } from '../shared/classification.ts';
 
 const blockSelector =
   'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,[role="heading"],[itemprop="headline"],.container__headline-text,div,section,article,main,td,body';
@@ -17,17 +17,12 @@ interface TextBlock {
   heading: boolean;
 }
 
-export interface TextUnit {
-  id: string;
-  text: string;
-  language: string;
+export interface TextUnit extends TextInput {
   elements: Element[];
-  kind: 'story' | 'passage';
 }
 
 export interface ExtractedPage {
   units: TextUnit[];
-  scannedPassages: number;
   limited: boolean;
 }
 
@@ -47,7 +42,8 @@ function* splitText(text: string) {
 }
 
 export function extractPageText(document: Document): ExtractedPage {
-  const page: ExtractedPage = { units: [], scannedPassages: 0, limited: false };
+  const page: ExtractedPage = { units: [], limited: false };
+  let extractedChunks = 0;
   const window = document.defaultView;
   if (!document.body || !window) return page;
 
@@ -111,17 +107,13 @@ export function extractPageText(document: Document): ExtractedPage {
 
   const used = new Set<TextBlock>();
   const duplicateUnits = new Map<string, TextUnit>();
-  function addUnit(
-    text: string,
-    selected: TextBlock[],
-    kind: TextUnit['kind'],
-  ) {
+  function addUnit(text: string, selected: TextBlock[]) {
     for (const chunk of splitText(text)) {
-      if (page.scannedPassages >= maxPassages) {
+      if (extractedChunks >= maxPassages) {
         page.limited = true;
         return;
       }
-      page.scannedPassages++;
+      extractedChunks++;
       const language = selected[0]!.language;
       const key = `${language.toLowerCase()}\0${chunk.replace(/\s+/gu, ' ').toLowerCase()}`;
       const elements = selected.map((block) => block.element);
@@ -131,11 +123,9 @@ export function extractPageText(document: Document): ExtractedPage {
         continue;
       }
       const unit: TextUnit = {
-        id: String(page.units.length),
         text: chunk,
         language,
         elements,
-        kind,
       };
       duplicateUnits.set(key, unit);
       page.units.push(unit);
@@ -179,13 +169,13 @@ export function extractPageText(document: Document): ExtractedPage {
       }
     }
     for (const block of selected) used.add(block);
-    addUnit(selected.map((block) => block.text).join('\n'), selected, 'story');
-    if (page.limited && page.scannedPassages >= maxPassages) break;
+    addUnit(selected.map((block) => block.text).join('\n'), selected);
+    if (page.limited && extractedChunks >= maxPassages) break;
   }
 
   for (const block of blocks) {
-    if (!used.has(block)) addUnit(block.text, [block], 'passage');
-    if (page.limited && page.scannedPassages >= maxPassages) break;
+    if (!used.has(block)) addUnit(block.text, [block]);
+    if (page.limited && extractedChunks >= maxPassages) break;
   }
   return page;
 }

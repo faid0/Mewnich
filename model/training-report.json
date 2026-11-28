@@ -1,0 +1,16 @@
+{
+  "encoderRevision": "2c4055b12046f11709e9df2c122e59ffbdc2f900",
+  "totalModelBytes": 135437798,
+  "trainingHash": "05f11f9ea8b90009ef24049b6fa984192bc8b7cefa43cfcf39f5643238faaccb",
+  "trainingExamples": 198,
+  "validationExamples": 54,
+  "selected": {
+    "steps": 600,
+    "minScore": 0,
+    "minMargin": 0,
+    "correct": 42,
+    "falseFlags": 5,
+    "missedFlags": 3
+  },
+  "note": "Frozen quantized encoder plus a supervised logistic regression head; no SetFit body fine-tuning. Synthetic training/validation examples; evaluation excluded from fitting and selection."
+}

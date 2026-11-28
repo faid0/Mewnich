@@ -1,31 +1,27 @@
-import { assessText, type TextAssessment } from './news-classifier.ts';
-import type { DetectionReason } from './topic-rules.ts';
-import type { Framing } from '../shared/classification.ts';
+import { assessText } from './news-classifier.ts';
+import type { TextAssessment, TextInput } from '../shared/classification.ts';
+import {
+  resultLimit,
+  reviewLimit,
+  type DetectedPassage,
+  type DetectionSnapshot,
+} from '../shared/detection-messages.ts';
 import { extractPageText, type TextUnit } from './text-extraction.ts';
+import { modelBatchSize, type DetectorMode } from '../shared/model-messages.ts';
 
 const marker = 'data-mewnich-distressing';
 const batchSize = 40;
 const maxCachedAssessments = 2000;
 type Classifier = typeof assessText;
+export type BatchClassifier = (
+  inputs: TextInput[],
+  signal: AbortSignal,
+) => Promise<TextAssessment[]>;
 
-export interface DetectedPassage {
-  text: string;
-  reasons: DetectionReason[];
-  framing: Framing;
-  explanation: string;
-}
-
-export interface DetectionSnapshot {
-  enabled: boolean;
-  scanning: boolean;
-  scannedPassages: number;
-  totalPassages: number;
-  flaggedPassages: number;
-  reviewPassages: number;
-  highlights: boolean;
-  limited: boolean;
-  results: DetectedPassage[];
-  reviews: DetectedPassage[];
+interface DetectorOptions {
+  mode?: DetectorMode;
+  classify?: Classifier;
+  classifyBatch?: BatchClassifier;
 }
 
 interface ScanResult {
@@ -87,8 +83,12 @@ export function scanPageText(
 
 export function createPageDetector(
   document: Document,
-  classify: Classifier = assessText,
+  options: DetectorOptions = {},
 ) {
+  const classify = options.classify ?? assessText;
+  const mode = options.mode ?? 'rules';
+  if (mode === 'model' && !options.classifyBatch)
+    throw new Error('Model mode needs a batch classifier.');
   const window = document.defaultView!;
   let isEnabled = false;
   let highlights = false;
@@ -99,20 +99,15 @@ export function createPageDetector(
   let mutationTimer: number | undefined;
   let batchTimer: number | undefined;
   let scan = emptyScan();
+  let scanError: string | undefined;
+  let abortCurrent: AbortController | undefined;
   const marked = new Set<Element>();
   // Only text and language affect classification. This bounded cache is local
   // to the tab, is never persisted, and is cleared when paused or disposed.
   const cache = new Map<string, TextAssessment>();
 
-  function cachedAssessment(unit: TextUnit) {
-    const key = `${unit.language.toLowerCase()}\0${unit.text}`;
-    let assessment = cache.get(key);
-    if (assessment) cache.delete(key);
-    else assessment = classify(unit.text, unit.language);
-    cache.set(key, assessment);
-    if (cache.size > maxCachedAssessments)
-      cache.delete(cache.keys().next().value!);
-    return assessment;
+  function textKey(unit: TextInput) {
+    return `${unit.language.toLowerCase()}\0${unit.text}`;
   }
 
   function clearHighlights() {
@@ -137,6 +132,8 @@ export function createPageDetector(
 
   function cancelScan() {
     version++;
+    abortCurrent?.abort();
+    abortCurrent = undefined;
     window.clearTimeout(batchTimer);
     batchTimer = undefined;
     scanning = false;
@@ -154,24 +151,73 @@ export function createPageDetector(
       totalPassages: extracted.units.length,
       limited: extracted.limited,
     };
+    scanError = undefined;
     dirty = false;
     scanning = true;
     const currentVersion = version;
+    const controller = new AbortController();
+    abortCurrent = controller;
     let cursor = 0;
 
     function nextBatch() {
       if (disposed || !isEnabled || currentVersion !== version) return;
-      const end = Math.min(cursor + batchSize, extracted.units.length);
-      while (cursor < end) {
-        const unit = extracted.units[cursor++]!;
-        addAssessment(scan, unit, cachedAssessment(unit));
-      }
-      if (cursor < extracted.units.length)
-        batchTimer = window.setTimeout(nextBatch, 0);
-      else {
-        batchTimer = undefined;
+      const batch = extracted.units.slice(
+        cursor,
+        cursor + (mode === 'model' ? modelBatchSize : batchSize),
+      );
+      const missing = batch.filter((unit) => !cache.has(textKey(unit)));
+
+      function fail(error: unknown) {
+        if (disposed || currentVersion !== version) return;
+        scanError =
+          error instanceof Error
+            ? error.message
+            : 'Text classification failed.';
         scanning = false;
-        applyHighlights();
+        abortCurrent = undefined;
+        highlights = false;
+        clearHighlights();
+      }
+
+      function commit(assessments: TextAssessment[]) {
+        if (disposed || !isEnabled || currentVersion !== version) return;
+        if (assessments.length !== missing.length)
+          throw new Error('The classifier returned an incomplete batch.');
+        missing.forEach((unit, index) =>
+          cache.set(textKey(unit), assessments[index]!),
+        );
+        for (const unit of batch) {
+          const key = textKey(unit);
+          const assessment = cache.get(key)!;
+          cache.delete(key);
+          cache.set(key, assessment);
+          addAssessment(scan, unit, assessment);
+        }
+        while (cache.size > maxCachedAssessments)
+          cache.delete(cache.keys().next().value!);
+        cursor += batch.length;
+        if (cursor < extracted.units.length)
+          batchTimer = window.setTimeout(nextBatch, 0);
+        else {
+          batchTimer = undefined;
+          scanning = false;
+          abortCurrent = undefined;
+          applyHighlights();
+        }
+      }
+
+      try {
+        if (mode === 'model' && missing.length) {
+          void options.classifyBatch!(
+            missing.map(({ text, language }) => ({ text, language })),
+            controller.signal,
+          )
+            .then(commit)
+            .catch(fail);
+        } else
+          commit(missing.map((unit) => classify(unit.text, unit.language)));
+      } catch (error) {
+        fail(error);
       }
     }
     nextBatch();
@@ -188,7 +234,7 @@ export function createPageDetector(
 
   return {
     setEnabled(value: boolean) {
-      if (disposed) return;
+      if (disposed || isEnabled === value) return;
       isEnabled = value;
       observer.disconnect();
       window.clearTimeout(mutationTimer);
@@ -219,13 +265,15 @@ export function createPageDetector(
         });
       } else {
         scan = emptyScan();
+        dirty = false;
+        scanError = undefined;
         highlights = false;
         clearHighlights();
         cache.clear();
       }
     },
     setHighlights(value: boolean) {
-      highlights = value && isEnabled && !disposed;
+      highlights = value && isEnabled && !disposed && !scanError;
       applyHighlights();
     },
     rescan,
@@ -233,6 +281,8 @@ export function createPageDetector(
       if (dirty) rescan();
       return {
         enabled: isEnabled,
+        mode,
+        error: scanError,
         scanning,
         scannedPassages: scan.scannedPassages,
         totalPassages: scan.totalPassages,
@@ -240,8 +290,10 @@ export function createPageDetector(
         reviewPassages: scan.reviews.length,
         highlights,
         limited: scan.limited,
-        results: scan.matches.slice(0, 20).map((match) => match.passage),
-        reviews: scan.reviews.slice(0, 10),
+        results: scan.matches
+          .slice(0, resultLimit)
+          .map((match) => match.passage),
+        reviews: scan.reviews.slice(0, reviewLimit),
       };
     },
     dispose() {

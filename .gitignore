@@ -1,9 +1,20 @@
+# Dependencies, downloaded assets, and generated browser output.
 node_modules/
 .output/
 .wxt/
 .cache/
 coverage/
 web-ext-artifacts/
+
+# Keep model/runtime binaries out of Git even if copied outside the cache.
+# The small model/head.json and model/encoder.json manifest belong in Git.
+*.onnx
+*.onnx_data
+*.safetensors
+*.gguf
+*.wasm
+
+# Local logs and environment settings.
 *.log
 .env
 .env.*

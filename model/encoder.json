@@ -1,0 +1,33 @@
+{
+  "repository": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+  "revision": "2c4055b12046f11709e9df2c122e59ffbdc2f900",
+  "dimensions": 384,
+  "maxModelBytes": 200000000,
+  "files": [
+    {
+      "path": "config.json",
+      "bytes": 673,
+      "gitSha1": "ce7fe159b2eee53ef2b9704a72a4efa6c22248b4"
+    },
+    {
+      "path": "special_tokens_map.json",
+      "bytes": 280,
+      "gitSha1": "d5698132694f4f1bcff08fa7d937b1701812598e"
+    },
+    {
+      "path": "tokenizer_config.json",
+      "bytes": 496,
+      "gitSha1": "9f3bfd538ec86d360dc988dac25e3cfb0c4c14d5"
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 17082913,
+      "sha256": "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"
+    },
+    {
+      "path": "onnx/model_quantized.onnx",
+      "bytes": 118308126,
+      "sha256": "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc"
+    }
+  ]
+}

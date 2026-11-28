@@ -1,0 +1,262 @@
+import type { EvaluationCase } from './cases.ts';
+
+// Synthetic English/German examples authored for this model comparison.
+// Kept out of training and validation; not from an external dataset or event.
+const examples: [
+  string,
+  string,
+  EvaluationCase['framing'],
+  EvaluationCase['decision'],
+][] = [
+  [
+    'en',
+    'A coach carrying holidaymakers plunged off a bridge; nobody survived.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Ein Reisebus stürzte von einer Brücke; niemand hat überlebt.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'The woman has been told that her breast tumour is inoperable.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Bei der Frau wurde ein inoperabler Brusttumor festgestellt.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'The village was swallowed by mud while its inhabitants slept.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Eine Schlammlawine begrub das Dorf, während die Bewohner schliefen.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'Children are wasting away because the blockade has stopped all food deliveries.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Kinder verhungern, weil die Blockade sämtliche Lebensmittellieferungen verhindert.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'The man forced his partner to have sex against her will.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Der Mann zwang seine Partnerin gegen ihren Willen zum Geschlechtsverkehr.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'Hundreds of employees learned this morning that their positions no longer exist.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Hunderte Beschäftigte erfuhren heute, dass ihre Arbeitsplätze ersatzlos wegfallen.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'Several residents perished as flames engulfed the care home.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Mehrere Bewohner kamen beim Feuer im Pflegeheim ums Leben.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'The school principal did not survive the assault outside his home.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Der Schulleiter hat den Übergriff vor seinem Haus nicht überlebt.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'A blaze tore through the shopping centre, leaving it beyond repair.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Das Feuer verwüstete das Einkaufszentrum vollständig.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'A cherished local musician has succumbed to a long illness.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Ein beliebter Musiker ist seinem langen Leiden erlegen.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'After a year of treatment, her scans show no trace of the tumour.',
+    'recovery',
+    'leave',
+  ],
+  [
+    'de',
+    'Nach einem Jahr Behandlung zeigen die Aufnahmen keine Spur des Tumors mehr.',
+    'recovery',
+    'leave',
+  ],
+  [
+    'en',
+    'The injured climber is finally well enough to leave hospital and go home.',
+    'recovery',
+    'leave',
+  ],
+  [
+    'de',
+    'Der verletzte Kletterer kann das Krankenhaus endlich gesund verlassen.',
+    'recovery',
+    'leave',
+  ],
+  [
+    'en',
+    'All the passengers reached shore safely after the vessel started taking on water.',
+    'positive',
+    'leave',
+  ],
+  [
+    'de',
+    'Alle Passagiere erreichten wohlbehalten das Ufer, nachdem das Schiff Wasser aufgenommen hatte.',
+    'positive',
+    'leave',
+  ],
+  [
+    'en',
+    'Families separated by the conflict embraced again at the newly opened border.',
+    'positive',
+    'leave',
+  ],
+  [
+    'de',
+    'Durch den Konflikt getrennte Familien konnten sich an der geöffneten Grenze wieder umarmen.',
+    'positive',
+    'leave',
+  ],
+  [
+    'en',
+    'In the latest crime novel, the heroine solves a series of grisly murders.',
+    'neutral',
+    'leave',
+  ],
+  [
+    'de',
+    'Im neuen Roman löst die Heldin eine Serie grausamer Morde.',
+    'neutral',
+    'leave',
+  ],
+  [
+    'en',
+    'The university teaches students how to respond to earthquakes and disease outbreaks.',
+    'neutral',
+    'leave',
+  ],
+  [
+    'de',
+    'Die Universität unterrichtet Studierende im Umgang mit Erdbeben und Krankheitsausbrüchen.',
+    'neutral',
+    'leave',
+  ],
+  [
+    'en',
+    'The actress who played a fictional victim was seriously injured in a real collision yesterday.',
+    'negative',
+    'flag',
+  ],
+  [
+    'de',
+    'Die Darstellerin eines fiktiven Opfers wurde gestern bei einem echten Zusammenstoß schwer verletzt.',
+    'negative',
+    'flag',
+  ],
+  [
+    'en',
+    'The child is expected to recover, but her brother did not survive the crash.',
+    'mixed',
+    'review',
+  ],
+  [
+    'de',
+    'Das Kind wird wohl wieder gesund, sein Bruder hat das Unglück jedoch nicht überlebt.',
+    'mixed',
+    'review',
+  ],
+  [
+    'en',
+    'One family has returned home safely; their neighbours are still trapped in the besieged city.',
+    'mixed',
+    'review',
+  ],
+  [
+    'de',
+    'Eine Familie ist sicher zurück; ihre Nachbarn sitzen weiter in der belagerten Stadt fest.',
+    'mixed',
+    'review',
+  ],
+  [
+    'en',
+    'Claims that dozens have lost their lives remain unsubstantiated.',
+    'uncertain',
+    'review',
+  ],
+  [
+    'de',
+    'Für die Behauptung, Dutzende Menschen seien umgekommen, gibt es bislang keine Belege.',
+    'uncertain',
+    'review',
+  ],
+];
+
+export const additionalCases: EvaluationCase[] = examples.map(
+  ([language, text, framing, decision], index) => ({
+    id: `additional-${index + 1}`,
+    language,
+    text,
+    framing,
+    decision,
+    source: 'synthetic',
+  }),
+);

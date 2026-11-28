@@ -1,5 +1,4 @@
-// Keep these decisions independent of how text is classified. A future small
-// model can return the same shape without changing extraction or the popup.
+// Both detectors use this contract. Nothing here depends on a browser or ML.
 export const maxTextLength = 1800;
 
 export const framingLabels = {
@@ -14,8 +13,36 @@ export const framingLabels = {
 export type Framing = keyof typeof framingLabels;
 export type Decision = 'flag' | 'leave' | 'review';
 
-export interface Assessment {
+export const categoryLabels = {
+  violence: 'Violence and conflict',
+  disaster: 'Disasters',
+  accident: 'Serious accidents',
+  health: 'Serious illness',
+  loss: 'Death and injury',
+  hardship: 'Financial hardship',
+} as const;
+
+export type NewsCategory = keyof typeof categoryLabels;
+
+export interface DetectionReason {
+  category: NewsCategory;
+  term: string;
+}
+
+export interface TextInput {
+  text: string;
+  language: string;
+}
+
+export interface TextAssessment {
   framing: Framing;
   decision: Decision;
   explanation: string;
+  reasons: DetectionReason[];
+}
+
+export function decisionFor(framing: Framing): Decision {
+  if (framing === 'negative') return 'flag';
+  if (framing === 'mixed' || framing === 'uncertain') return 'review';
+  return 'leave';
 }

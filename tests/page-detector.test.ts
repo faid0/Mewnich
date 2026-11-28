@@ -238,9 +238,11 @@ test('reuses cached classifications but invalidates on text and language changes
   const { assessText } = await import('../utils/news-classifier.ts');
   const document = page(t, '<p>A fatal crash.</p>');
   let calls = 0;
-  const detector = createPageDetector(document, (text, language) => {
-    calls++;
-    return assessText(text, language);
+  const detector = createPageDetector(document, {
+    classify: (text, language) => {
+      calls++;
+      return assessText(text, language);
+    },
   });
   t.after(() => detector.dispose());
   detector.setEnabled(true);
@@ -376,3 +378,133 @@ test('uses a short summary even if the following paragraph is too long to group'
   const extracted = extractPageText(document);
   assert.match(extracted.units[0]!.text, /healing journey/);
 });
+
+test('async model results arrive in batches and are cached on rescan', async (t) => {
+  const { assessText } = await import('../utils/news-classifier.ts');
+  const document = page(
+    t,
+    '<p>A fatal crash.</p><p>A cancer patient celebrates recovery.</p>',
+  );
+  let calls = 0;
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    classifyBatch: async (inputs) => {
+      calls++;
+      return inputs.map((input) => assessText(input.text, input.language));
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  assert.equal(detector.getSnapshot().scanning, true);
+  detector.setEnabled(true);
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 1);
+  detector.rescan();
+  assert.equal(detector.getSnapshot().scanning, false);
+  assert.equal(calls, 1);
+});
+
+test('a late model response cannot restore results after pause', async (t) => {
+  const { assessText } = await import('../utils/news-classifier.ts');
+  const document = page(t, '<p>A fatal crash.</p>');
+  let release: () => void = () => {};
+  let requestSignal: AbortSignal | undefined;
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    classifyBatch: (inputs, signal) => {
+      requestSignal = signal;
+      return new Promise((resolve) => {
+        release = () =>
+          resolve(
+            inputs.map((input) => assessText(input.text, input.language)),
+          );
+      });
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  detector.setHighlights(true);
+  detector.setEnabled(false);
+  assert.equal(requestSignal?.aborted, true);
+  release();
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 0);
+  assert.equal(
+    document.querySelectorAll('[data-mewnich-distressing]').length,
+    0,
+  );
+});
+
+test('model failures are visible and never silently replaced with rules', async (t) => {
+  const document = page(t, '<p>A fatal crash.</p>');
+  const detector = createPageDetector(document, {
+    mode: 'model',
+    classifyBatch: async () => {
+      throw new Error('Model assets missing');
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  await Promise.resolve();
+  await Promise.resolve();
+  const snapshot = detector.getSnapshot();
+  assert.equal(snapshot.error, 'Model assets missing');
+  assert.equal(snapshot.scanning, false);
+  assert.equal(snapshot.mode, 'model');
+  assert.equal(snapshot.flaggedPassages, 0);
+  detector.setHighlights(true);
+  assert.equal(detector.getSnapshot().highlights, false);
+});
+
+for (const action of ['edit', 'dispose'] as const) {
+  for (const response of ['success', 'failure'] as const) {
+    test(`a late model ${response} is discarded after ${action}`, async (t) => {
+      const { assessText } = await import('../utils/news-classifier.ts');
+      const document = page(t, '<p>A fatal crash.</p>');
+      let finish: () => void = () => {};
+      let signal: AbortSignal | undefined;
+      let firstRequest = true;
+      const detector = createPageDetector(document, {
+        mode: 'model',
+        classifyBatch: (inputs, currentSignal) => {
+          if (!firstRequest)
+            return Promise.resolve(
+              inputs.map((input) => assessText(input.text, input.language)),
+            );
+          firstRequest = false;
+          signal = currentSignal;
+          return new Promise((resolve, reject) => {
+            finish = () =>
+              response === 'failure'
+                ? reject(new Error('Stale failure'))
+                : resolve(
+                    inputs.map((input) =>
+                      assessText(input.text, input.language),
+                    ),
+                  );
+          });
+        },
+      });
+      t.after(() => detector.dispose());
+      detector.setEnabled(true);
+      const finishOldRequest = finish;
+      const oldSignal = signal;
+      if (action === 'dispose') detector.dispose();
+      else {
+        document.querySelector('p')!.textContent = 'A community garden opens.';
+        await Promise.resolve();
+        detector.getSnapshot(); // Start the replacement scan.
+      }
+      assert.equal(oldSignal?.aborted, true);
+      finishOldRequest();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(detector.getSnapshot().error, undefined);
+      assert.equal(detector.getSnapshot().flaggedPassages, 0);
+      if (action === 'edit') {
+        assert.equal(detector.getSnapshot().scanning, false);
+        assert.equal(detector.getSnapshot().scannedPassages, 1);
+      }
+    });
+  }
+}

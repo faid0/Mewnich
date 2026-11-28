@@ -1,136 +1,136 @@
 # Mewnich
 
-A browser extension that brings positivity to a world of negative news by replacing upsetting images with cute cats and sharing uplifting news from Munich.
+A Chrome/Firefox extension that detects potentially distressing English and German text. It runs locally, explains its decisions, and can highlight passages. Image replacement with cats is planned for a later stage.
 
-Built with [WXT](https://wxt.dev/), TypeScript, and plain HTML/CSS. One codebase produces Manifest V3 extensions for Chrome and Firefox.
+Built with [WXT](https://wxt.dev/), TypeScript, and plain HTML/CSS.
 
-## Requirements
+## Get started
 
-- Node.js 22.12 or newer (`nvm use` selects Node 22).
-- npm.
-- Chrome and/or Firefox (Firefox 140 or newer).
-
-## Development
+Requires Node.js 22.12+ (`nvm use`) and Chrome or Firefox 140+.
 
 ```sh
 npm install
 npm run dev          # Chrome
-npm run dev:firefox  # Firefox
+# npm run dev:firefox
 ```
 
-WXT opens a separate browser profile with the extension installed and reloads it as files change. Open an ordinary HTTP/HTTPS page to run the content script; browser settings pages and extension stores restrict extension scripts.
-
-Firefox development uses a dedicated profile in `.wxt/firefox-profile`, created automatically and ignored by Git. This avoids the **Profile Missing** error with Snap Firefox, whose private `/tmp` cannot access the temporary profile normally created by `web-ext`. Settings in this development profile persist between runs. Close the development Firefox window before starting it again. You can override the profile in your own `web-ext.config.ts`.
-
-## Build and load manually
+Rules work immediately. To try **Small model (experimental)**, download its pinned assets, then restart the development browser:
 
 ```sh
-npm run build
-npm run build:firefox
+npm run model:setup
 ```
 
-- **Chrome:** Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `.output/chrome-mv3`.
-- **Firefox:** Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `.output/firefox-mv3/manifest.json`. The temporary installation lasts until Firefox closes. If Firefox requests website access, grant it for the page being tested.
+This downloads and verifies about **135 MB** into ignored `.cache/model/encoder/`. The small trained head is already in `model/head.json`; setup does not retrain it. Builds copy the model into the extension for offline use. No model downloads or remote inference happen while browsing. All model assets together remain strictly below **200 MB**.
 
-Refresh existing web pages after manually loading or reloading the extension.
+Open a normal web page, then the Mewnich popup. Choose a detection method and optionally **Highlight passages**. Rules are the default; model failures are shown explicitly. Pause to stop detection and clear highlights.
 
-## Checks and packaging
+For a local demo, run `npm run demo` and open `http://127.0.0.1:4173` in the development browser. With Rules, expect **three flags and two passages for review**. The demo includes recovery stories that should stay unflagged and a button to insert another passage.
+
+## Build and check
 
 ```sh
-npm run check         # Generate WXT types and check TypeScript
-npm test              # Classifier and page-detector regression tests
-npm run evaluate      # Compare context rules with the previous keyword detector
-npm run format:check  # Check formatting
-npm run format        # Apply formatting
-npm run zip           # Package Chrome build
-npm run zip:firefox   # Package Firefox build and source archive
+npm run check          # TypeScript
+npm test               # Classifier, model contract, and DOM regressions
+npm run evaluate       # Current rules on all evaluation examples
+npm run evaluate:model # Compare rules and model (requires model setup)
+npm run format:check
+npm run build          # .output/chrome-mv3
+npm run build:firefox  # .output/firefox-mv3
 ```
 
-For the optional browser smoke test, point to a Chromium build that supports loading unpacked extensions:
+Load the Chrome directory through `chrome://extensions` → **Developer mode** → **Load unpacked**. For Firefox, open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** and select the build's `manifest.json`. Refresh existing pages after loading or reloading the extension. Browser settings pages and extension stores restrict content scripts.
+
+`npm run zip` and `npm run zip:firefox` create archives in ignored `.output/`.
+
+For an optional browser smoke test after model setup:
 
 ```sh
 CHROMIUM_PATH=/path/to/chromium npm run test:browser
 ```
 
-The test builds Chrome, opens a temporary profile and local fixture server, exercises the popup and page updates, and removes the profile afterward. It uses `playwright-core` without automatically downloading a browser.
+Use a Chromium build that supports unpacked extensions. The test uses a temporary profile and local fixture server to check both engines, popup controls, live updates, highlights, pause/resume, German detection, and browser/offline model agreement. It also checks for external application requests. `playwright-core` does not download a browser automatically. Set `SCREENSHOT_PATH=/tmp/mewnich-popup.png` to save a popup screenshot.
 
-Builds and zip archives are written to `.output/`, which is ignored by Git. Store publication and signing are separate steps.
+## Find your way around
 
-## Project layout
+| Location                                           | Purpose                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------- |
+| `entrypoints/content.ts`                           | Starts/stops the detector and handles popup requests             |
+| `utils/page-detector.ts`                           | Scan lifecycle, batching, cache, live updates, highlights        |
+| `utils/text-extraction.ts`                         | Readable text, headline/summary grouping, deduplication          |
+| `utils/news-classifier.ts`, `utils/topic-rules.ts` | English/German context rules                                     |
+| `model/browser-runtime.ts`, `model/classifier.ts`  | Local encoder inference and learned classification head          |
+| `entrypoints/background.ts`                        | Shared model requests and toolbar badge                          |
+| `entrypoints/popup/`, `assets/detection.css`       | Popup UI and page highlights                                     |
+| `shared/`, `utils/settings.ts`                     | Common types, messages, labels, saved settings                   |
+| `model/training-data.ts`, `scripts/`               | Optional retraining, evaluation, downloads, demo, browser checks |
+| `evaluation/`, `tests/`                            | Labeled examples, model report, and regression tests             |
 
-```text
-entrypoints/
-  background.ts       Toolbar ON/OFF badge
-  content.ts          Page-wide text detection and popup messaging
-  popup/              Saved on/off switch, results, optional highlights
-assets/
-  detection.css       Optional passage highlighting
-utils/
-  settings.ts         Typed local settings shared by all three contexts
-  topic-rules.ts      English/German topic signals and categories
-  news-classifier.ts  Context rules: flag, leave, or review
-  text-extraction.ts  Readable text, headline/summary grouping, deduplication
-  page-detector.ts    Batched scans, tab-local cache, updates, highlights
-shared/                 Classification types and framing labels
-evaluation/             Labeled examples and the previous keyword baseline
-tests/                  Classifier, DOM behavior, and a browser demo fixture
-scripts/                Demo server, evaluation, and optional browser smoke test
-wxt.config.ts           Extension metadata, permissions, browser configuration
-```
+Start with `content.ts` → `page-detector.ts` → `text-extraction.ts`. A scan passes the extracted text to either the rules or the model; both return the same `flag`, `leave`, or `review` decision. Only flags are highlighted.
 
-WXT generates `manifest.json` from the configuration and entrypoints. For Firefox, it generates a background script instead of Chrome's service worker.
+Tests are grouped into three files: `news-classifier.test.ts` checks text decisions and context, `model.test.ts` checks model files, size limits, messages, and separation of training/evaluation data, and `page-detector.test.ts` checks DOM extraction, updates, highlights, and scan cancellation. Files under `evaluation/` contain example data and the comparison report.
 
-## Current behavior
+Training data and evaluation examples account for much of the repository's size. They are development inputs; they are not included in the extension. Large downloaded weights live in `.cache/`, generated browser packages in `.output/`, and WXT's types/profile in `.wxt/`. The small head is versioned so the experiment can be reproduced. Run `npm run model:train` only when intentionally changing the training examples or settings.
 
-The popup saves the enabled state on this device. The background script displays an ON/OFF badge. When enabled, the content script scans readable text across the page: headlines, paragraphs, lists, and ordinary text containers. Images are not needed for detection.
+## How detection works
 
-Open the popup to see potentially distressing passages and their explanations. **Highlight passages** adds a temporary outline and tint. Pausing clears highlights and the text cache. The detector follows inserted, removed, edited, and newly visible text. **Rescan** extracts the current page again, reusing assessments for unchanged text.
+Both engines share readable-text extraction, headline/summary grouping, deduplication, the popup, and highlights. A small container with one headline can contribute up to two following summary blocks. Neighboring cards stay separate; remaining text is checked independently. Exact duplicates count once, with all occurrences highlighted. Counts describe text units, not unique articles.
 
-### How a decision is made
+| Framing                                         | Decision |
+| ----------------------------------------------- | -------- |
+| Harmful development                             | `flag`   |
+| Positive development, recovery, neutral context | `leave`  |
+| Mixed or uncertain context                      | `review` |
 
-1. **Extract readable text.** When a small container has a single headline, combine it with up to two following summary blocks in that container. Neighboring cards stay separate. Other paragraphs and ordinary text containers are still scanned independently, without needing an image.
-2. **Identify topics.** English/German rules recognize violence, disasters, serious accidents, illness, death/injury, and financial hardship. Ambiguous words need supporting evidence in the same sentence; negated matches and common idioms are handled separately.
-3. **Check framing.** Recovery, reunion, rescue, rebuilding, fiction, history, and advice can change the decision. Fresh harm takes priority over earlier hope. Conflicting outcomes and explicitly unconfirmed reports go to **mixed or uncertain passages**, rather than being highlighted automatically.
-4. **Return a decision.** `flag` means potentially distressing; `leave` means no automatic flag; `review` means mixed or uncertain. The topic remains available even when the verdict changes. These are rule explanations, not confidence percentages.
+**Rules** identify English/German topics with regular expressions, fixed evidence weights, and context patterns for negation, recovery, rescue, reunion, fiction, and uncertainty. Strong signals can flag a sentence; ambiguous signals need support from another topic. Repetition does not increase the evidence. Explanations include matched words.
 
-For the six CNN excerpts you supplied, the expected flags are **#2 (rape), #3 (explosion/injuries), and #6 (double murder)**. The healing/recovery excerpts (#1 and #4) and family reunion (#5) stay unflagged.
+**Small model** uses [Transformers.js](https://huggingface.co/docs/transformers.js/index) to run a quantized [multilingual MiniLM encoder](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2) with CPU WebAssembly in the extension background. Each passage becomes a normalized vector of 384 numbers. A logistic regression head, trained with `ml-logistic-regression`, maps that vector to a framing label. It checks text even without known keywords. Explanations name the predicted class. The model does not generate text or call an LLM service.
 
-**No LLM, model weights, model download, or backend is used. Model assets: 0 MB.** A compact multilingual model tested during development was not reliable enough on these examples, so this implementation uses explicit context rules. Any future model must keep the combined model assets **strictly below 200 MB** and demonstrate an improvement against labeled examples before being integrated. The removed experimental model runtimes are not dependencies.
+The encoder is pretrained and frozen. Only the head is trained here, using 198 synthetic examples and 54 separate validation examples to select duration and score/margin thresholds. Matching English/German translations stay in the same split. Both evaluation sets are excluded from fitting and selection. `npm run model:train` reproduces the head and [training report](model/training-report.json).
 
-### Limits and privacy
+Training, evaluation, and the browser use the same WASM backend. Each passage is encoded separately so dynamic quantization and padding cannot make its prediction depend on neighboring passages in a request. Model scores are not calibrated probabilities. Rules remain the default, and model failures are shown without silently switching engines.
 
-This is a rule-based prototype, not general semantic understanding. It can miss paraphrases, misread complicated negation, quotations or mixed events, and misunderstand page structure. It supports English and German. A `leave` result does not establish that a passage is safe. In the curated set, some positive stories receive a neutral or recovery label while still getting the intended `leave` decision.
+## Evaluation
 
-Hidden content, navigation, scripts, code snippets, and editable fields are skipped. Only the top-level document is scanned; iframe and shadow-root text, text drawn in images/canvas, and CSS-generated text are not covered. Headline grouping is conservative and depends on the site's markup; only short summaries are combined, not a full article. A scan stops after 20,000 visited nodes, 2.7 million collected characters, or 1,500 extracted chunks and reports when that limit is reached. Text chunks are at most 1,800 characters, and classification yields between batches of 40 passages. Exact duplicate text is counted once, with every matching occurrence highlighted. Different headlines about the same story can still count separately. Counts describe text units, not unique articles.
+`npm run evaluate` checks current rules on all 126 examples. `npm run evaluate:model` compares both engines and writes the [detailed report](evaluation/model-report.json), including expected and predicted decisions.
 
-The popup displays the first 20 flags and first 10 review passages, while retaining their total counts. A tab-local cache holds at most 2,000 assessments, is never persisted, and is cleared on pause or disposal. Text or language edits get new assessments. A new scan, pause, or disposal cancels unfinished batches so stale results cannot return later.
+| Evaluation set                           |  Rules correct |   Model correct |
+| ---------------------------------------- | -------------: | --------------: |
+| Original examples, used to develop rules |          86/86 |           81/86 |
+| Additional synthetic examples            |           8/40 |           35/40 |
+| English, combined                        |          51/66 |           59/66 |
+| German, combined                         |          43/60 |           57/60 |
+| Combined                                 | 94/126 (74.6%) | 116/126 (92.1%) |
 
-The only API permission is `storage`. The content script matches HTTP/HTTPS pages; browser site-access settings still apply. Text and results stay in the tab's memory and are never sent to a server or saved to extension storage. There are no application network requests, analytics, credentials, or backend services. The Firefox manifest declares no data collection; revisit this if a future feature transmits data. Image replacement is still a later stage.
+Automatic-flag precision/recall are 90.5%/64.4% for rules and 94.7%/91.5% for the model. The model makes three false flags and misses five required flags; rules make four false flags and miss twenty-one. A required flag sent to review counts as a miss.
 
-### Evaluation
+For the six original CNN excerpts, rules flag #2/#3/#6. The model leaves #1/#4/#5, flags #3/#6, and sends #2 (rape) to review, a known weakness. Demo counts can differ because headlines and summaries are grouped.
 
-`npm run evaluate` compares the previous keyword detector with the current context rules on **86 curated examples**: your six CNN excerpts and 80 synthetic English/German headlines. It reports flag precision/recall, false flags, missed flags, decision agreement, and framing agreement separately. These examples were used during development and are regression checks, **not a held-out or representative news benchmark**. They do not establish accuracy on live news pages. Add examples in `evaluation/cases.ts` when a real mistake is found; keep the expected decision separate from the expected framing.
+The six CNN excerpts were supplied by the user; the other examples were authored for this experiment and are synthetic. The 40 cases in `evaluation/additional-cases.ts` explore paraphrases and tricky context. They do not come from a hackathon challenge or an external dataset. The model did not train on the evaluation examples; the rules were developed against the original set. These figures are not a representative live-news benchmark or evidence of performance on complete live pages. A `leave` result does not establish that a passage is safe.
 
-`npm test` also covers negation, real harm around fictional material, recovery followed by deaths, grouping/isolation, duplicate highlights, text/language changes, cache reuse, scan limits, and cancellation during batching.
+## Limits and privacy
 
-## Try detection locally
+- Only the top-level document is scanned. Hidden content, navigation, scripts, code snippets, and editable fields are skipped. Iframes, shadow roots, text inside images/canvas, and CSS-generated text are not covered.
+- Extraction stops at 20,000 visited nodes, 2.7 million collected characters, or 1,500 chunks and reports when limited. Chunks contain at most 1,800 characters. Rules yield between batches of 40; model messages contain at most eight passages. The encoder truncates at 512 tokens.
+- The popup shows the first 20 flags and first 10 reviews while retaining total counts. Headline grouping depends on page markup. Negation, quotations, competing events, and unfamiliar language can be misunderstood. Model training/evaluation cover English and German only.
+- Tab and background model caches each hold up to 2,000 assessments in memory. Tab caches clear on pause/disposal; the shared model cache can outlive a tab and clears on pause or switching to Rules. New scans, edits, pause, disposal, and engine changes discard stale asynchronous results. An inference already running may finish.
+- Page text stays in tab/background memory. Nothing is sent to a server or saved to extension storage. Storage contains only the enabled state and detection method. There are no analytics or remote inference services. The only API permission is `storage`; content scripts match HTTP/HTTPS pages, subject to browser site-access settings.
 
-Run the extension in one terminal, then start the fixture server in another:
+## Model files and Git
+
+The combined encoder, tokenizer, and head occupy **135.44 MB**, below the strict **200 MB** cap. The complete extension, including its CPU WASM runtime, is about **150 MB**. Downloads verify pinned checksums and sizes; training and builds check the combined model size, including unexpected files. Builds without a cached encoder support Rules. For incomplete downloads, run `npm run model:download`.
+
+Commit `.npmrc`, the small `model/head.json`, the encoder manifest, training data, and reports. `.npmrc` contains a shared setting that skips unused native/CUDA downloads; keep authentication tokens in user-level npm configuration or the environment. The head contains just 2,310 learned coefficients plus metadata, so readable JSON is sufficient. Large encoder weights use binary ONNX format and stay in ignored `.cache/`.
+
+Dependencies, caches, browser profiles, builds, and model/runtime binaries are ignored by Git. Package manifests, the model manifest, and the small JSON head remain project files. Formatting skips generated files.
+
+## Firefox development
+
+WXT opens a separate browser profile and reloads code changes. Firefox uses ignored `.wxt/firefox-profile` because Snap Firefox cannot access web-ext's usual temporary profile in `/tmp`. Settings persist between runs; close the development browser before restarting it. Override the profile in your own `web-ext.config.ts` if needed. Temporary add-ons last until Firefox closes; grant website access if requested. WXT generates a service worker for Chrome and a background script for Firefox.
+
+Firefox's linter rejects data files larger than 100 MB and parsed text larger than 5 MB. Check extension code separately from the pinned encoder assets:
 
 ```sh
-npm run dev:firefox   # Or npm run dev for Chrome
-npm run demo
+npx web-ext lint --source-dir .output/firefox-mv3 --no-config-discovery --ignore-files 'model/encoder/**'
 ```
 
-Open `http://127.0.0.1:4173` in the development browser. The demo uses the six CNN examples, with some headlines and summaries split across elements. Expect **three flags and two mixed/uncertain passages**. Open Mewnich, inspect both lists, and choose **Highlight passages**. Only flagged stories get highlighted. Click **Add a new passage** to add an earthquake report: the flag count becomes four. Pause Mewnich to clear highlights. Refresh the page after manually reloading an extension build.
-
-## Next stage
-
-- Collect more labeled real-page examples and evaluate any future model below the 200 MB asset limit.
-- Decide which images should be replaced and where cat images come from.
-- Add image discovery and replacement in `entrypoints/content.ts`.
-- Handle lazy-loaded images, `srcset`, and dynamically inserted content.
-- Add a website allowlist or exclusions and restore images when paused.
-- Add final extension icons before store distribution.
-
-If an external AI or news API needs a secret, keep that secret on a backend; extension bundles are readable by users.
+The bundled ONNX Runtime produces one `UNSAFE_VAR_ASSIGNMENT` warning about its generic dynamic-import loader. Production uses a bundled WASM factory, a fixed local WASM file, and a self-only content security policy. The warning remains visible for review; this prototype is not store-ready. Encoder downloads are verified separately by pinned sizes and hashes. Model inference and highlighting have also been checked in a dedicated headless Firefox profile.

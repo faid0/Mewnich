@@ -16,7 +16,7 @@
 }
 
 body {
-  width: 340px;
+  width: 360px;
   margin: 0;
 }
 
@@ -28,6 +28,7 @@ header {
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-bottom: 22px;
 }
 
 .mark {
@@ -57,12 +58,6 @@ h1 {
   letter-spacing: -0.04em;
 }
 
-.intro {
-  margin: 22px 0;
-  font-size: 16px;
-  line-height: 1.6;
-}
-
 .settings {
   padding: 16px;
   border: 1px solid #dde3d8;
@@ -87,6 +82,7 @@ strong {
   margin-top: 5px;
   color: #66746b;
   font-size: 11px;
+  line-height: 1.5;
 }
 
 input[role='switch'] {
@@ -138,6 +134,29 @@ input[role='switch']:disabled {
   color: #52685b;
   font-size: 11px;
   line-height: 1.5;
+}
+
+.mode-row {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+select {
+  width: 100%;
+  padding: 7px;
+  border: 1px solid #c9d5c7;
+  border-radius: 8px;
+  color: inherit;
+  background: #fffefb;
+  font: inherit;
+  font-size: 11px;
+}
+
+select:focus-visible {
+  outline: 3px solid #b06c40;
+  outline-offset: 2px;
 }
 
 .note {
@@ -195,6 +214,10 @@ button:disabled {
   line-height: 1.6;
 }
 
+.summary.error {
+  color: #983f32;
+}
+
 .results {
   max-height: 250px;
   margin: 14px 0 0;
@@ -209,6 +232,10 @@ button:disabled {
   border: 1px solid #e5d8bd;
   border-radius: 10px;
   background: #fffaf0;
+}
+
+.results li:first-child {
+  margin-top: 0;
 }
 
 .results p {

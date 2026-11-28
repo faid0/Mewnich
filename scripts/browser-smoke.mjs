@@ -71,6 +71,7 @@ try {
   assert.equal(await page.locator('img').count(), 0);
 
   const popup = await context.newPage();
+  await popup.setViewportSize({ width: 360, height: 600 });
   popup.on('pageerror', (error) => errors.push(error.message));
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   // Popup controls query the active web tab. evaluate() clicks preserve it.
@@ -151,6 +152,99 @@ try {
   await popup.evaluate(() => document.querySelector('#rescan').click());
   await expectCount(3);
 
+  // This wording has no matching distress keyword in the rules. The learned
+  // classifier must still flag it, including in German.
+  await page.evaluate(() => {
+    const paragraph = document.createElement('p');
+    paragraph.id = 'semantic-case';
+    paragraph.lang = 'de';
+    paragraph.textContent =
+      'Ein Reisebus stürzte von einer Brücke; niemand hat überlebt.';
+    document.body.append(paragraph);
+  });
+  const chooseMode = (mode) =>
+    popup.evaluate((value) => {
+      const select = document.querySelector('#detector-mode');
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, mode);
+  async function waitForMode(mode) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const snapshot = await getSnapshot();
+      if (snapshot.mode === mode && snapshot.error)
+        throw new Error(snapshot.error);
+      if (
+        snapshot.mode === mode &&
+        snapshot.enabled &&
+        !snapshot.scanning &&
+        snapshot.scannedPassages > 0
+      )
+        return snapshot;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`The ${mode} scan did not finish.`);
+  }
+  const modelStart = performance.now();
+  await chooseMode('model');
+  const modelSnapshot = await waitForMode('model');
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#semantic-case')
+      .hasAttribute('data-mewnich-distressing'),
+  );
+  assert.ok(
+    modelSnapshot.results.some((passage) => passage.text.includes('Reisebus')),
+  );
+  console.log(
+    `Model page scan: ${(performance.now() - modelStart).toFixed(0)} ms; ${modelSnapshot.flaggedPassages} flags, ${modelSnapshot.reviewPassages} reviews.`,
+  );
+
+  const modelReport = JSON.parse(
+    await readFile(
+      new URL('../evaluation/model-report.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const cnn = modelReport.results.filter((row) => row.id.startsWith('cnn-'));
+  const reply = await popup.evaluate(
+    (inputs) =>
+      chrome.runtime.sendMessage({ type: 'mewnich:model-classify', inputs }),
+    cnn.map(({ text, language }) => ({ text, language })),
+  );
+  assert.deepEqual(
+    reply.assessments.map((assessment) => assessment.decision),
+    cnn.map((row) => row.model.decision),
+  );
+
+  await popup.evaluate(() => document.querySelector('#enabled').click());
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-mewnich-distressing]').length === 0,
+  );
+  await popup.waitForFunction(
+    () =>
+      document.querySelector('#detection-summary').textContent ===
+      'Detection is paused.',
+  );
+  await popup.evaluate(() => document.querySelector('#enabled').click());
+  await waitForMode('model');
+  await popup.waitForFunction(
+    () => document.querySelector('#highlight').disabled === false,
+  );
+  await popup.evaluate(() => document.querySelector('#highlight').click());
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#semantic-case')
+      .hasAttribute('data-mewnich-distressing'),
+  );
+
+  await chooseMode('rules');
+  await waitForMode('rules');
+  await expectCount(3);
+  assert.equal(
+    await page.locator('#semantic-case[data-mewnich-distressing]').count(),
+    0,
+  );
+
   if (process.env.SCREENSHOT_PATH)
     await popup.screenshot({
       path: process.env.SCREENSHOT_PATH,
@@ -159,7 +253,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
   console.log(
-    'Browser checks passed: 3 CNN flags, 2 reviews, highlighting, clone cleanup, live insertion/removal, pause/resume, rescan, no external requests.',
+    'Browser checks passed: rules, real model inference, German paraphrase, CNN browser/Node agreement, switching, highlights, live updates, pause/resume, no external requests.',
   );
 } finally {
   await context?.close();

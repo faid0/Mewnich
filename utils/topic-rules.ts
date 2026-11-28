@@ -1,18 +1,7 @@
-export const categoryLabels = {
-  violence: 'Violence and conflict',
-  disaster: 'Disasters',
-  accident: 'Serious accidents',
-  health: 'Serious illness',
-  loss: 'Death and injury',
-  hardship: 'Financial hardship',
-} as const;
-
-export type NewsCategory = keyof typeof categoryLabels;
-
-export interface DetectionReason {
-  category: NewsCategory;
-  term: string;
-}
+import type {
+  DetectionReason,
+  NewsCategory,
+} from '../shared/classification.ts';
 
 export interface TopicSignal extends DetectionReason {
   index: number;

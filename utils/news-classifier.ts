@@ -1,14 +1,10 @@
-import type { Assessment, Framing } from '../shared/classification.ts';
 import {
-  findTopicSignals,
-  type TopicSignal,
+  decisionFor,
+  type Framing,
   type DetectionReason,
-} from './topic-rules.ts';
-
-export interface TextAssessment extends Assessment {
-  flagged: boolean;
-  reasons: DetectionReason[];
-}
+  type TextAssessment,
+} from '../shared/classification.ts';
+import { findTopicSignals, type TopicSignal } from './topic-rules.ts';
 
 // Explicit framing evidence. These are deliberately readable rules, not a
 // sentiment score: a cheerful word does not cancel a report of fresh harm.
@@ -136,17 +132,10 @@ export function assessText(text: string, language = ''): TextAssessment {
   const reasons = reasonsFor(active);
 
   function result(framing: Framing, explanation: string): TextAssessment {
-    const decision =
-      framing === 'negative'
-        ? 'flag'
-        : framing === 'mixed' || framing === 'uncertain'
-          ? 'review'
-          : 'leave';
     return {
       framing,
-      decision,
+      decision: decisionFor(framing),
       explanation,
-      flagged: decision === 'flag',
       reasons,
     };
   }

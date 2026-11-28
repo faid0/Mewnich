@@ -1,12 +1,15 @@
 import { browser } from 'wxt/browser';
-import type { DetectionMessage } from '../../utils/detection-messages';
-import { categoryLabels } from '../../utils/topic-rules';
-import { framingLabels } from '../../shared/classification';
-import type {
-  DetectionSnapshot,
-  DetectedPassage,
-} from '../../utils/page-detector';
-import { enabled } from '../../utils/settings';
+import {
+  resultLimit as maxResults,
+  reviewLimit as maxReviews,
+  type DetectionMessage,
+  type DetectionSnapshot,
+  type DetectedPassage,
+} from '../../shared/detection-messages';
+import { categoryLabels, framingLabels } from '../../shared/classification';
+import { enabled, detectorMode } from '../../utils/settings';
+import { isDetectorMode, type DetectorMode } from '../../shared/model-messages';
+import trainingReport from '../../model/training-report.json';
 import './style.css';
 
 const toggle = document.querySelector<HTMLInputElement>('#enabled')!;
@@ -25,11 +28,26 @@ const reviewSummary = document.querySelector<HTMLElement>('#review-summary')!;
 const reviews = document.querySelector<HTMLOListElement>('#reviews')!;
 const reviewLimit =
   document.querySelector<HTMLParagraphElement>('#review-limit')!;
+const modeSelect = document.querySelector<HTMLSelectElement>('#detector-mode')!;
+const modeDescription =
+  document.querySelector<HTMLParagraphElement>('#mode-description')!;
 
 let savedValue = true;
 let snapshot: DetectionSnapshot | undefined;
 let requestVersion = 0;
 let lastResults = '';
+let savedMode: DetectorMode = 'rules';
+resultLimit.textContent = `Showing the first ${maxResults} matches.`;
+reviewLimit.textContent = `Showing the first ${maxReviews} passages for review.`;
+
+function renderMode(mode: DetectorMode) {
+  savedMode = mode;
+  modeSelect.value = mode;
+  modeDescription.textContent =
+    mode === 'model'
+      ? `${(trainingReport.totalModelBytes / 1_000_000).toFixed(2)} MB model. Runs on this device; the first scan loads it.`
+      : 'English/German word and context patterns.';
+}
 
 function render(isEnabled: boolean) {
   savedValue = isEnabled;
@@ -41,6 +59,7 @@ function render(isEnabled: boolean) {
 
 function clearResults(message: string) {
   summary.textContent = message;
+  summary.classList.remove('error');
   results.replaceChildren();
   results.hidden = true;
   resultLimit.hidden = true;
@@ -53,6 +72,37 @@ function clearResults(message: string) {
   highlightButton.textContent = 'Highlight passages';
 }
 
+function detectionSummary(value: DetectionSnapshot): string {
+  if (value.error)
+    return `Scan stopped after ${value.scannedPassages} of ${value.totalPassages} passages. ${value.error}`;
+  if (value.scanning)
+    return `Checking ${value.scannedPassages} of ${value.totalPassages} passages… ${value.flaggedPassages} potentially distressing so far.`;
+  const count = value.flaggedPassages;
+  return `${count} potentially distressing passage${count === 1 ? '' : 's'} in ${value.scannedPassages} checked.${value.limited ? ' Scan limit reached.' : ''}`;
+}
+
+function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
+  list.replaceChildren(
+    ...passages.map((passage) => {
+      const item = document.createElement('li');
+      const text = document.createElement('p');
+      text.textContent = passage.text;
+      const context = document.createElement('small');
+      context.textContent = `${framingLabels[passage.framing]}: ${passage.explanation}`;
+      item.append(text, context);
+      if (passage.reasons.length) {
+        const topics = document.createElement('small');
+        topics.className = 'topics';
+        topics.textContent = passage.reasons
+          .map((match) => `${categoryLabels[match.category]}: “${match.term}”`)
+          .join(' · ');
+        item.append(topics);
+      }
+      return item;
+    }),
+  );
+}
+
 function renderDetection(value: DetectionSnapshot) {
   snapshot = value;
   if (!savedValue) {
@@ -63,12 +113,16 @@ function renderDetection(value: DetectionSnapshot) {
     clearResults('Starting detection…');
     return;
   }
+  if (value.mode !== savedMode) {
+    clearResults('Switching detection method…');
+    return;
+  }
 
-  summary.textContent = value.scanning
-    ? `Checking ${value.scannedPassages} of ${value.totalPassages} passages… ${value.flaggedPassages} potentially distressing so far.`
-    : `${value.flaggedPassages} potentially distressing passage${value.flaggedPassages === 1 ? '' : 's'} in ${value.scannedPassages} checked.${value.limited ? ' Scan limit reached.' : ''}`;
+  summary.textContent = detectionSummary(value);
+  summary.classList.toggle('error', Boolean(value.error));
   rescanButton.disabled = value.scanning;
-  highlightButton.disabled = value.flaggedPassages === 0 && !value.highlights;
+  highlightButton.disabled =
+    Boolean(value.error) || (value.flaggedPassages === 0 && !value.highlights);
   highlightButton.setAttribute('aria-pressed', String(value.highlights));
   highlightButton.textContent = value.highlights
     ? 'Clear highlights'
@@ -82,24 +136,6 @@ function renderDetection(value: DetectionSnapshot) {
   const serialized = JSON.stringify([value.results, value.reviews]);
   if (serialized === lastResults) return;
   lastResults = serialized;
-  function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
-    list.replaceChildren(
-      ...passages.map((passage) => {
-        const item = document.createElement('li');
-        const text = document.createElement('p');
-        text.textContent = passage.text;
-        const context = document.createElement('small');
-        context.textContent = `${framingLabels[passage.framing]}: ${passage.explanation}`;
-        const topics = document.createElement('small');
-        topics.className = 'topics';
-        topics.textContent = passage.reasons
-          .map((match) => `${categoryLabels[match.category]}: “${match.term}”`)
-          .join(' · ');
-        item.append(text, context, topics);
-        return item;
-      }),
-    );
-  }
   renderPassages(results, value.results);
   renderPassages(reviews, value.reviews);
 }
@@ -136,8 +172,14 @@ async function requestDetection(
 
 async function loadSettings() {
   try {
-    render(await enabled.getValue());
+    const [isEnabled, mode] = await Promise.all([
+      enabled.getValue(),
+      detectorMode.getValue(),
+    ]);
+    render(isEnabled);
+    renderMode(isDetectorMode(mode) ? mode : 'rules');
     toggle.disabled = false;
+    modeSelect.disabled = false;
     await requestDetection();
   } catch (error) {
     status.textContent = 'Could not load settings. Try reopening Mewnich.';
@@ -164,6 +206,24 @@ toggle.addEventListener('change', async () => {
   }
 });
 
+modeSelect.addEventListener('change', async () => {
+  const nextMode = modeSelect.value;
+  if (!isDetectorMode(nextMode)) return;
+  modeSelect.disabled = true;
+  clearResults('Switching detection method…');
+  try {
+    await detectorMode.setValue(nextMode);
+    renderMode(nextMode);
+    await requestDetection();
+  } catch {
+    modeSelect.value = savedMode;
+    summary.textContent =
+      'Could not change detection method. Please try again.';
+  } finally {
+    modeSelect.disabled = false;
+  }
+});
+
 rescanButton.addEventListener('click', () => {
   rescanButton.disabled = true;
   void requestDetection({ type: 'mewnich:rescan' });
@@ -178,7 +238,8 @@ highlightButton.addEventListener('click', () => {
 });
 
 const poll = window.setInterval(() => {
-  if (!toggle.disabled && savedValue) void requestDetection();
+  if (!toggle.disabled && !modeSelect.disabled && savedValue)
+    void requestDetection();
 }, 1500);
 window.addEventListener('unload', () => window.clearInterval(poll));
 
