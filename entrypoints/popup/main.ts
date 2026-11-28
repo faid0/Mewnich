@@ -72,8 +72,8 @@ function render(isEnabled: boolean) {
   setText(
     status,
     isEnabled
-      ? 'Enabled. Checking readable text on this page.'
-      : 'Paused. Your preference is saved.',
+      ? 'On · a softer view of the news'
+      : 'Paused · original images restored',
   );
 }
 
@@ -94,12 +94,10 @@ function clearResults(message: string) {
 }
 
 function detectionSummary(value: DetectionSnapshot): string {
-  if (value.error)
-    return `Scan stopped after ${value.scannedPassages} of ${value.totalPassages} passages. ${value.error}`;
-  if (value.scanning)
-    return `Checking ${value.scannedPassages} of ${value.totalPassages} passages… ${value.flaggedPassages} potentially distressing so far.`;
+  if (value.error) return value.error;
+  if (value.scanning) return 'Checking this page…';
   const count = value.flaggedPassages;
-  return `${count} potentially distressing passage${count === 1 ? '' : 's'} in ${value.scannedPassages} checked.${value.limited ? ' Scan limit reached.' : ''}`;
+  return `${count} flagged passage${count === 1 ? '' : 's'}${value.limited ? ' · scan limited' : ''}`;
 }
 
 function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
@@ -144,7 +142,7 @@ function renderDetection(value: DetectionSnapshot) {
   const images = value.replacedImages ?? 0;
   setText(
     imageSummary,
-    `${images} article image${images === 1 ? '' : 's'} replaced with cats.`,
+    `${images} image${images === 1 ? '' : 's'} replaced with a calmer photo`,
   );
   summary.classList.toggle('error', Boolean(value.error));
   rescanButton.disabled = value.scanning;
@@ -190,9 +188,7 @@ async function requestDetection(
   } catch {
     if (version === requestVersion) {
       snapshot = undefined;
-      clearResults(
-        'Open a web page and refresh it. If asked, allow Mewnich access to this site.',
-      );
+      clearResults('Open or refresh a web page to begin.');
     }
   }
 }

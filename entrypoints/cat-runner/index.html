@@ -29,6 +29,7 @@
         </button>
       </div>
     </div>
-    <script type="module" src="./main.ts"></script>
+    <!-- Keep iframe startup local in dev too: Firefox blocks remote startup modules here. -->
+    <script type="module" src="./main.ts" wxt-ignore></script>
   </body>
 </html>

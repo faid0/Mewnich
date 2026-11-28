@@ -5,10 +5,15 @@ import { readFileSync } from 'node:fs';
 import { createPageDetector, scanPageText } from '../utils/page-detector.ts';
 import { extractPageText } from '../utils/text-extraction.ts';
 import { maxTextLength } from '../shared/classification.ts';
-import {
-  createImageReplacement,
-  catImage,
-} from '../utils/image-replacement.ts';
+import { createImageReplacement } from '../utils/image-replacement.ts';
+import { replacementImages } from '../utils/replacement-images.ts';
+import { createVisiblePassages } from '../utils/visible-passages.ts';
+
+const photos = replacementImages.map((image) => ({
+  src: `https://extension.test${image.path}`,
+  alt: image.alt,
+}));
+const testPhoto = photos[0]!;
 
 function page(context: TestContext, markup: string) {
   const dom = new JSDOM(
@@ -583,7 +588,7 @@ test('confirmed flags replace their own responsive images independently of highl
     <article id="review"><img src="uncertain.jpg"><h2>Reports of an explosion remain unverified.</h2></article>
   </section>`,
   );
-  const replacement = createImageReplacement(document);
+  const replacement = createImageReplacement(document, [testPhoto]);
   const detector = createPageDetector(document, {
     onResults: (matches) =>
       replacement.setMatches(matches.map((match) => match.elements)),
@@ -594,7 +599,7 @@ test('confirmed flags replace their own responsive images independently of highl
   });
   detector.setEnabled(true);
   const image = document.querySelector<HTMLImageElement>('#bad img')!;
-  assert.equal(image.src, catImage);
+  assert.equal(image.src, testPhoto.src);
   assert.equal(replacement.count, 1);
   assert.equal(
     document.querySelector('#bad source')!.getAttribute('srcset'),
@@ -625,7 +630,7 @@ test('removed and reinserted images retain their actual originals', async (t) =>
     t,
     '<article><img src="original.jpg"><h2>A fatal crash.</h2></article>',
   );
-  const replacement = createImageReplacement(document);
+  const replacement = createImageReplacement(document, [testPhoto]);
   t.after(() => replacement.dispose());
   replacement.setMatches([[document.querySelector('h2')!]]);
   const image = document.querySelector('img')!;
@@ -635,7 +640,7 @@ test('removed and reinserted images retain their actual originals', async (t) =>
   assert.equal(replacement.count, 0);
   document.querySelector('article')!.prepend(image);
   await Promise.resolve();
-  assert.equal(image.getAttribute('src'), catImage);
+  assert.equal(image.getAttribute('src'), testPhoto.src);
   replacement.dispose();
   assert.equal(image.getAttribute('src'), 'original.jpg');
 });
@@ -645,7 +650,7 @@ test('lazy-loaded image and picture updates are restored to the latest site valu
     t,
     '<article><picture><source srcset="first-large.jpg"><img src="first.jpg"></picture><h2>A fatal crash.</h2></article>',
   );
-  const replacement = createImageReplacement(document);
+  const replacement = createImageReplacement(document, [testPhoto]);
   t.after(() => replacement.dispose());
   replacement.setMatches([[document.querySelector('h2')!]]);
   const image = document.querySelector('img')!;
@@ -654,7 +659,7 @@ test('lazy-loaded image and picture updates are restored to the latest site valu
   image.setAttribute('srcset', 'second-small.jpg 1x');
   source.setAttribute('srcset', 'second-large.jpg');
   await Promise.resolve();
-  assert.equal(image.getAttribute('src'), catImage);
+  assert.equal(image.getAttribute('src'), testPhoto.src);
   assert.equal(source.getAttribute('srcset'), null);
   replacement.setMatches([]);
   assert.equal(image.getAttribute('src'), 'second.jpg');
@@ -667,7 +672,7 @@ test('ambiguous containers and navigation images are never borrowed for a flagge
     t,
     '<nav><img src="logo.jpg"></nav><section><p>A fatal crash.</p><div><h2>Other story</h2><img src="other.jpg"></div><div><h2>Another story</h2></div></section>',
   );
-  const replacement = createImageReplacement(document);
+  const replacement = createImageReplacement(document, [testPhoto]);
   t.after(() => replacement.dispose());
   replacement.setMatches([[document.querySelector('p')!]]);
   assert.equal(replacement.count, 0);
@@ -702,4 +707,162 @@ test('inserting and changing extension widgets never restarts a page scan', asyn
   assert.equal(detector.getSnapshot().flaggedPassages, 1);
   assert.equal(detector.getSnapshot().scannedPassages, 1);
   assert.equal(completions, 1);
+});
+
+test('replacement photos cycle through a shuffled collection and stay stable across rescans and pause', (t) => {
+  const document = page(
+    t,
+    Array.from(
+      { length: 13 },
+      (_, index) =>
+        `<article><img src="original-${index}.jpg"><h2>A fatal crash.</h2></article>`,
+    ).join(''),
+  );
+  const replacement = createImageReplacement(document, photos);
+  t.after(() => replacement.dispose());
+  const matches = [...document.querySelectorAll('h2')].map((element) => [
+    element,
+  ]);
+  replacement.setMatches(matches);
+  const sources = () =>
+    [...document.querySelectorAll('img')].map((image) => image.src);
+  const initial = sources();
+  assert.equal(new Set(initial.slice(0, photos.length)).size, photos.length);
+  assert.equal(
+    new Set(initial.slice(photos.length, photos.length * 2)).size,
+    photos.length,
+  );
+  assert.notEqual(initial[photos.length - 1], initial[photos.length]);
+  assert.equal(replacement.count, 13);
+  replacement.setMatches(matches);
+  assert.deepEqual(sources(), initial);
+  replacement.setMatches([]);
+  assert.equal(
+    document.querySelector('img')!.getAttribute('src'),
+    'original-0.jpg',
+  );
+  replacement.setMatches(matches);
+  assert.deepEqual(sources(), initial);
+  for (const image of document.querySelectorAll('img'))
+    assert.equal(
+      image.alt,
+      photos.find((photo) => photo.src === image.src)!.alt,
+    );
+});
+
+test('visible flagged groups ignore offscreen text, count duplicates once, and clear on hide or disposal', (t) => {
+  const document = page(
+    t,
+    '<h2 id="a">A fatal crash.</h2><p id="b">Three people killed.</p><h2 id="c">An earthquake.</h2>',
+  );
+  let hidden = false;
+  Object.defineProperty(document, 'hidden', { get: () => hidden });
+  const observed = new Set<Element>();
+  let deliver: (
+    entries: {
+      target: Element;
+      isIntersecting: boolean;
+      intersectionRatio: number;
+    }[],
+  ) => void = () => {};
+  Object.defineProperty(document.defaultView!, 'IntersectionObserver', {
+    value: class {
+      constructor(callback: typeof deliver) {
+        deliver = callback;
+      }
+      observe(element: Element) {
+        observed.add(element);
+      }
+      unobserve(element: Element) {
+        observed.delete(element);
+      }
+      disconnect() {
+        observed.clear();
+      }
+    },
+  });
+  let visible = 0;
+  const tracker = createVisiblePassages(document, (count) => {
+    visible = count;
+  });
+  t.after(() => tracker.dispose());
+  const a = document.querySelector('#a')!,
+    b = document.querySelector('#b')!,
+    c = document.querySelector('#c')!;
+  tracker.setMatches([[a, b], [c]]);
+  assert.equal(visible, 0);
+  assert.equal(observed.size, 3);
+  const entry = (target: Element, ratio: number) => ({
+    target,
+    isIntersecting: ratio > 0,
+    intersectionRatio: ratio,
+  });
+  deliver([entry(a, 1), entry(b, 1), entry(c, 0.01)]);
+  assert.equal(visible, 1);
+  deliver([entry(c, 1)]);
+  assert.equal(visible, 2);
+  hidden = true;
+  document.dispatchEvent(new document.defaultView!.Event('visibilitychange'));
+  assert.equal(visible, 0);
+  hidden = false;
+  document.dispatchEvent(new document.defaultView!.Event('visibilitychange'));
+  assert.equal(visible, 2);
+  tracker.setMatches([[c]]);
+  assert.equal(visible, 1);
+  deliver([entry(a, 1)]); // An old observer callback cannot revive a removed flag.
+  assert.equal(visible, 1);
+  tracker.dispose();
+  assert.equal(visible, 0);
+  assert.equal(observed.size, 0);
+});
+
+test('a media player adding its own headings does not restore a flagged news image', async (t) => {
+  const document = page(
+    t,
+    `<div class="teaser"><div class="teaser__media"><picture><source srcset="original.webp"><img src="original.jpg"></picture></div><div class="columns"><a href="/news"><div class="teaser__teaserinfo"><div class="teaser__head"><h3>Bei einem Angriff wurden zwei Menschen getötet.</h3><p>Die Polizei untersucht den Angriff.</p></div></div></a></div></div>`,
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([
+    [document.querySelector('h3')!, document.querySelector('p')!],
+  ]);
+  const image = document.querySelector('img')!;
+  assert.equal(image.getAttribute('src'), testPhoto.src);
+  const player = document.createElement('div');
+  player.className = 'player';
+  player.innerHTML =
+    '<div role="heading" aria-level="1">Audio title</div><h2>Menü</h2><div role="toolbar"><h3>Playback settings</h3></div>';
+  document.querySelector('.teaser__media')!.append(player);
+  await Promise.resolve();
+  assert.equal(image.getAttribute('src'), testPhoto.src);
+  assert.equal(document.querySelector('source')!.getAttribute('srcset'), null);
+  assert.equal(replacement.count, 1);
+  replacement.setMatches([]);
+  assert.equal(image.getAttribute('src'), 'original.jpg');
+  assert.equal(
+    document.querySelector('source')!.getAttribute('srcset'),
+    'original.webp',
+  );
+});
+
+test('replacement photos preserve wide news image proportions and restore site styles', (t) => {
+  const document = page(
+    t,
+    '<article><img src="wide.jpg" width="1280" height="560" style="border-radius: 8px"><h2>A fatal crash.</h2></article>',
+  );
+  const replacement = createImageReplacement(document, [testPhoto]);
+  t.after(() => replacement.dispose());
+  const image = document.querySelector('img')!;
+  const matches = [[document.querySelector('h2')!]];
+  replacement.setMatches(matches);
+  assert.equal(image.style.aspectRatio, '1280 / 560');
+  assert.equal(image.style.objectFit, 'cover');
+  replacement.setMatches([]);
+  assert.equal(image.getAttribute('style'), 'border-radius: 8px');
+  replacement.setMatches(matches);
+  image.style.borderRadius = '12px';
+  replacement.setMatches([]);
+  assert.equal(image.style.borderRadius, '12px');
+  assert.equal(image.style.aspectRatio, '');
+  assert.equal(image.style.objectFit, '');
 });

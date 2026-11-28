@@ -167,13 +167,22 @@ const groundBumps = Array.from({ length: 24 }, (_, idx) => ({
 
 function syncCanvasResolution() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const targetWidth = Math.round(LOGICAL_WIDTH * dpr);
-  const targetHeight = Math.round(LOGICAL_HEIGHT * dpr);
+  const targetWidth = Math.round((canvas.clientWidth || LOGICAL_WIDTH) * dpr);
+  const targetHeight = Math.round(
+    (canvas.clientHeight || LOGICAL_HEIGHT) * dpr,
+  );
   if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
     canvas.width = targetWidth;
     canvas.height = targetHeight;
   }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(
+    targetWidth / LOGICAL_WIDTH,
+    0,
+    0,
+    targetHeight / LOGICAL_HEIGHT,
+    0,
+    0,
+  );
 }
 
 function resetRun() {
@@ -758,11 +767,22 @@ function drawObstacle(obstacle: Obstacle, night: boolean) {
       break;
   }
 
-  // Subtle obstacle name label below ground track
-  ctx.fillStyle = night ? '#b8cbc2' : '#52685b';
-  ctx.font = '600 8px ui-sans-serif, system-ui, sans-serif';
+  // Keep labels legible when the game shrinks on a narrow screen.
+  const displayScale = canvas.clientWidth / LOGICAL_WIDTH || 1;
+  const fontSize = Math.max(11, 11 / displayScale);
+  ctx.font = `700 ${fontSize}px ui-sans-serif, system-ui, sans-serif`;
+  const width = ctx.measureText(obstacle.label).width + 14;
+  const center = Math.max(
+    width / 2 + 3,
+    Math.min(LOGICAL_WIDTH - width / 2 - 3, obstacle.x + obstacle.width / 2),
+  );
+  ctx.fillStyle = night ? '#243b33' : '#fffefb';
+  ctx.beginPath();
+  ctx.roundRect(center - width / 2, GROUND_Y + 5, width, fontSize + 8, 5);
+  ctx.fill();
+  ctx.fillStyle = night ? '#f4f5ea' : '#263e38';
   ctx.textAlign = 'center';
-  ctx.fillText(obstacle.label, obstacle.x + obstacle.width / 2, GROUND_Y + 18);
+  ctx.fillText(obstacle.label, center, GROUND_Y + fontSize + 7);
 }
 
 function drawTrachtenHat(

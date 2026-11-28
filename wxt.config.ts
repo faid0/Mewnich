@@ -78,7 +78,7 @@ export default defineConfig({
     ],
     web_accessible_resources: [
       {
-        resources: ['cat-runner.html', 'good-news.html'],
+        resources: ['cat-runner.html', 'good-news.html', 'replacements/*.jpg'],
         matches: ['http://*/*', 'https://*/*'],
       },
     ],

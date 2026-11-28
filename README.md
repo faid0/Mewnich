@@ -1,6 +1,6 @@
 # Mewnich
 
-A Chrome/Firefox extension that detects potentially distressing English and German text, replaces associated article images with cats, and offers an optional Cat Runner game and Homer good-news widget. Detection runs locally and can explain and highlight passages.
+A Chrome/Firefox extension that detects potentially distressing English and German text, replaces associated article images with cats and German scenery, and offers an optional Cat Runner game and Homer good-news widget. Detection runs locally and can explain and highlight passages.
 
 Built with [WXT](https://wxt.dev/), TypeScript, and plain HTML/CSS.
 
@@ -22,11 +22,11 @@ npm run model:setup
 
 This downloads and verifies about **135 MB** into ignored `.cache/model/encoder/`. The small trained head is already in `model/head.json`; setup does not retrain it. Builds copy the model into the extension for offline use. No model downloads or remote inference happen while browsing. All model assets together remain strictly below **200 MB**.
 
-Open a normal web page, then the Mewnich popup. Choose a detection method and optionally **Highlight passages**. Rules are the default; model failures are shown explicitly. Confirmed flags replace associated article images automatically; highlighting is independent. Recovery and uncertain passages keep their images. Pause to restore images, clear highlights, and remove widgets. The two widget toggles are saved independently.
+Open a normal web page, then the Mewnich popup. The main view has an on/off switch and a short page summary. Open **Detection details** for explanations, review passages, highlighting, and rescanning. Open **Preferences** for the detection method and the two independent widget toggles. Rules are the default; model failures are shown explicitly. Confirmed flags replace associated article images automatically; highlighting is independent. Recovery and uncertain passages keep their images. Pause to restore images, clear highlights, and remove widgets.
 
 For a local demo, run `npm run demo` and open `http://127.0.0.1:4173` in the development browser. With Rules, expect **three flags and two passages for review**. The demo includes recovery stories that should stay unflagged and a button to insert another passage.
 
-Open `http://127.0.0.1:4173/images` to try responsive image replacement. With Rules, expect **two flags and two replaced images**; the recovery story and unconfirmed report stay unchanged. Both demos use actual classification rather than preassigned image flags. Widgets can appear on flagged text-only pages too.
+Open `http://127.0.0.1:4173/images` to try responsive image replacement. With Rules, expect **two flags and two replaced images**; the recovery story and unconfirmed report stay unchanged. Both demos use actual classification rather than preassigned image flags. Scroll to **A quieter corner** to hide the widgets, then return to a flagged headline to bring them back. This also works on flagged text-only pages. Cat Runner starts as a small **Play** control.
 
 ## Build and check
 
@@ -50,26 +50,28 @@ For an optional browser smoke test after model setup:
 CHROMIUM_PATH=/path/to/chromium npm run test:browser
 ```
 
-Use a Chromium build that supports unpacked extensions. The test uses a temporary profile and local fixture server to check both engines, popup controls, live updates, highlights, pause/resume, German detection, browser/offline model agreement, responsive image restoration, widgets, and cached/offline news. RSS responses are mocked and unexpected external requests fail the test. `playwright-core` does not download a browser automatically. Set `SCREENSHOT_PATH=/tmp/mewnich-popup.png` to save a popup screenshot.
+Use a current Chromium build that supports unpacked extensions. The test uses a temporary profile and local fixture server to check both engines, popup controls, live updates, highlights, pause/resume, German detection, browser/offline model agreement, bundled photo loading/restoration, scrolling visibility, preserved game frames, Homer animation, reduced motion, and cached/offline news. RSS responses are mocked and unexpected external requests fail the test. `playwright-core` does not download a browser automatically. Set `SCREENSHOT_PATH=/tmp/mewnich-popup.png` to save a popup screenshot, or `PAGE_SCREENSHOT_PATH=/tmp/mewnich-widgets.png` for the expanded widgets.
 
 ## Find your way around
 
-| Location                                            | Purpose                                                          |
-| --------------------------------------------------- | ---------------------------------------------------------------- |
-| `entrypoints/content.ts`                            | Starts/stops the detector and handles popup requests             |
-| `utils/page-detector.ts`                            | Scan lifecycle, batching, cache, live updates, highlights        |
-| `utils/text-extraction.ts`                          | Readable text, headline/summary grouping, deduplication          |
-| `utils/image-replacement.ts`                        | Article image association, replacement, and original attributes  |
-| `utils/page-widgets.ts`                             | Shadow-root widget hosts, iframe lifecycle, dismiss/minimize     |
-| `utils/good-news.ts`                                | RSS/Atom parsing, shared context filtering, topic ranking        |
-| `entrypoints/cat-runner/`, `entrypoints/good-news/` | Game and Homer widget pages                                      |
-| `utils/news-classifier.ts`, `utils/topic-rules.ts`  | English/German context rules                                     |
-| `model/browser-runtime.ts`, `model/classifier.ts`   | Local encoder inference and learned classification head          |
-| `entrypoints/background.ts`                         | Shared model requests, feed fetching/cache, and toolbar badge    |
-| `entrypoints/popup/`, `assets/detection.css`        | Popup UI and page highlights                                     |
-| `shared/`, `utils/settings.ts`                      | Common types, messages, labels, saved settings                   |
-| `model/training-data.ts`, `scripts/`                | Optional retraining, evaluation, downloads, demo, browser checks |
-| `evaluation/`, `tests/`                             | Labeled examples, model report, and regression tests             |
+| Location                                              | Purpose                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `entrypoints/content.ts`                              | Starts/stops the detector and handles popup requests             |
+| `utils/page-detector.ts`                              | Scan lifecycle, batching, cache, live updates, highlights        |
+| `utils/text-extraction.ts`                            | Readable text, headline/summary grouping, deduplication          |
+| `utils/image-replacement.ts`                          | Article image association, replacement, and original attributes  |
+| `utils/replacement-images.ts`, `public/replacements/` | Bundled cat and German landmark photographs                      |
+| `utils/visible-passages.ts`                           | Visible flagged text anchors and tab visibility                  |
+| `utils/page-widgets.ts`                               | Shadow-root widget hosts, iframe lifecycle, dismiss/minimize     |
+| `utils/good-news.ts`                                  | RSS/Atom parsing, shared context filtering, topic ranking        |
+| `entrypoints/cat-runner/`, `entrypoints/good-news/`   | Game and Homer widget pages                                      |
+| `utils/news-classifier.ts`, `utils/topic-rules.ts`    | English/German context rules                                     |
+| `model/browser-runtime.ts`, `model/classifier.ts`     | Local encoder inference and learned classification head          |
+| `entrypoints/background.ts`                           | Shared model requests, feed fetching/cache, and toolbar badge    |
+| `entrypoints/popup/`, `assets/detection.css`          | Popup UI and page highlights                                     |
+| `shared/`, `utils/settings.ts`                        | Common types, messages, labels, saved settings                   |
+| `model/training-data.ts`, `scripts/`                  | Optional retraining, evaluation, downloads, demo, browser checks |
+| `evaluation/`, `tests/`                               | Labeled examples, model report, and regression tests             |
 
 Start with `content.ts` → `page-detector.ts` → `text-extraction.ts`. A scan passes the extracted text to either the rules or the model; both return the same `flag`, `leave`, or `review` decision. Only flags are highlighted.
 
@@ -115,9 +117,11 @@ The six CNN excerpts were supplied by the user; the other examples were authored
 
 ## Limits and privacy
 
-Image association stays within nearby containers with at most one heading and up to four images. Ambiguous multi-story containers, navigation, and small icons are skipped. It does not identify what an image depicts. Replacement handles `src`, `srcset`, and `<picture>` sources, tracks later site updates, and restores original attributes on pause or changed decisions. Some site layouts and CSPs can prevent image replacement or widget iframes; widgets show a short fallback when blocked.
+Image association stays within nearby containers with at most one story headline and up to four images. Headings in media-player controls and hidden menus do not count as separate stories. Ambiguous multi-story containers, navigation, and small icons are skipped. It does not identify what an image depicts. Replacement handles `src`, `srcset`, and `<picture>` sources, tracks later site updates, keeps the original image proportions with a cropped fit, and restores original attributes and styles on pause or changed decisions. The six bundled photos use a shuffled collection, so each appears before the collection repeats. Each DOM image keeps its choice across rescans and pause/resume. Photos need no browsing-time network requests. Some site layouts and CSPs can prevent image replacement or widget iframes; widgets show a short fallback when blocked.
 
-Homer fetches the public Good News Network and Positive News feeds only while Mewnich and that widget are enabled. The background shares requests, enforces a 4.5-second timeout and 1 MB limit per feed, and caches up to six selected articles for 15 minutes. Screening uses the existing English context rules, followed by topic ranking. This is heuristic selection, not a guarantee of uplifting content. Cached real articles may remain available offline with a **Cached** label; otherwise the widget shows an unavailable state. There are no fabricated fallback stories. Cat Runner keeps its high score locally; sound starts off and animation pauses when minimized or the tab is hidden.
+Widgets follow confirmed text anchors using `IntersectionObserver`: at least 10% of an anchor must be on screen, excluding a 24px strip at the top and bottom. Scrolling away hides both widgets and pauses animation; returning preserves the existing game and news state. They stay hidden in background tabs. The game starts collapsed and opens only when **Play** is chosen. In short windows, opening the game temporarily hides the news card so the two cannot overlap. Closing a widget dismisses it for the current page until its preference or the main switch is toggled. Homer reveals headlines word by word with a gentle character movement. Click him to finish immediately; the system's reduced-motion preference disables the reveal and movement. There is no generated speech or lip sync.
+
+Homer first loads when flagged text becomes visible and Mewnich and that widget are enabled. It fetches the public Good News Network and Positive News feeds. The background shares requests, enforces a 4.5-second timeout and 1 MB limit per feed, and caches up to six selected articles for 15 minutes. An in-flight request can finish after scrolling away. Screening uses the existing English context rules, followed by topic ranking. This is heuristic selection, not a guarantee of uplifting content. Cached real articles may remain available offline with a **Cached** label; otherwise the widget shows an unavailable state. There are no fabricated fallback stories. Cat Runner keeps its high score locally; sound starts off and animation pauses when minimized, scrolled away, or the tab is hidden.
 
 - Only the top-level document is scanned. Hidden content, navigation, scripts, code snippets, and editable fields are skipped. Iframes, shadow roots, text inside images/canvas, and CSS-generated text are not covered.
 - Extraction stops at 20,000 visited nodes, 2.7 million collected characters, or 1,500 chunks and reports when limited. Chunks contain at most 1,800 characters. Rules yield between batches of 40; model messages contain at most eight passages. The encoder truncates at 512 tokens.
@@ -127,15 +131,30 @@ Homer fetches the public Good News Network and Positive News feeds only while Me
 
 ## Model files and Git
 
-The combined encoder, tokenizer, and head occupy **135.44 MB**, below the strict **200 MB** cap. The complete extension, including its CPU WASM runtime, is about **150 MB**. Downloads verify pinned checksums and sizes; training and builds check the combined model size, including unexpected files. Builds without a cached encoder support Rules. For incomplete downloads, run `npm run model:download`.
+The combined encoder, tokenizer, and head occupy **135.44 MB**, below the strict **200 MB** cap. The complete extension, including its CPU WASM runtime and photographs, is about **151.5 MB**. Downloads verify pinned checksums and sizes; training and builds check the combined model size, including unexpected files. Builds without a cached encoder support Rules. For incomplete downloads, run `npm run model:download`.
 
 Commit `.npmrc`, the small `model/head.json`, the encoder manifest, training data, and reports. `.npmrc` contains a shared setting that skips unused native/CUDA downloads; keep authentication tokens in user-level npm configuration or the environment. The head contains just 2,310 learned coefficients plus metadata, so readable JSON is sufficient. Large encoder weights use binary ONNX format and stay in ignored `.cache/`.
 
 Dependencies, caches, browser profiles, builds, and model/runtime binaries are ignored by Git. Package manifests, the model manifest, and the small JSON head remain project files. Formatting skips generated files.
 
+## Image credits
+
+The replacement photographs are bundled as small thumbnails from Wikimedia Commons. Their file pages mark them **CC0**:
+
+| Local file                                 | Photographer and source                                                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `public/replacements/cat-portrait.jpg`     | Roy Tanck — [Cat portrait](<https://commons.wikimedia.org/wiki/File:Cat_portrait_(17236370444).jpg>)                  |
+| `public/replacements/cat-white.jpg`        | freestocks.org — [White cat](<https://commons.wikimedia.org/wiki/File:White_cat_(29928888616).jpg>)                   |
+| `public/replacements/cat-curious.jpg`      | Marko Blažević — [Cat, cropped](<https://commons.wikimedia.org/wiki/File:Cat_(Unsplash)_(2017;_cropped_2023).jpg>)    |
+| `public/replacements/isar.jpg`             | Gerda Arendt — [Munich, view across Isar](https://commons.wikimedia.org/wiki/File:Munich,_view_across_Isar.jpg)       |
+| `public/replacements/neuschwanstein.jpg`   | jplenio — [Zámek Neuschwanstein](https://commons.wikimedia.org/wiki/File:Z%C3%A1mek_Neuschwanstein.jpg)               |
+| `public/replacements/brandenburg-gate.jpg` | QueenElisabeththeThird — [Brandenburger Tor 2019](https://commons.wikimedia.org/wiki/File:Brandenburger_Tor_2019.jpg) |
+
+`public/characters/homer.png` is the [Homer Simpson promotional image hosted on English Wikipedia](https://en.wikipedia.org/wiki/File:Homer_Simpson_2006.png). It remains a **non-free, copyrighted third-party asset**, separate from the CC0 photographs; bundling it does not grant reuse rights. The character animation uses CSS transforms on the original PNG.
+
 ## Firefox development
 
-WXT opens a separate browser profile and reloads code changes. Firefox uses ignored `.wxt/firefox-profile` because Snap Firefox cannot access web-ext's usual temporary profile in `/tmp`. Settings persist between runs; close the development browser before restarting it. Override the profile in your own `web-ext.config.ts` if needed. Temporary add-ons last until Firefox closes; grant website access if requested. WXT generates a service worker for Chrome and a background script for Firefox.
+WXT opens a separate browser profile and reloads code changes. Firefox uses ignored `.wxt/firefox-profile` because Snap Firefox cannot access web-ext's usual temporary profile in `/tmp`. Settings persist between runs; close the development browser before restarting it. The game and good-news startup scripts are bundled locally in development too (`wxt-ignore` on their script tags), because Firefox blocks the remote development modules when these pages are embedded in a website. They rebuild through WXT rather than relying on iframe module hot replacement. Restart the development command after changing WXT configuration, then refresh existing news tabs. Override the profile in your own `web-ext.config.ts` if needed. Temporary add-ons last until Firefox closes; grant website access if requested. WXT generates a service worker for Chrome and a background script for Firefox.
 
 Firefox's linter rejects data files larger than 100 MB and parsed text larger than 5 MB. Check extension code separately from the pinned encoder assets:
 
@@ -143,4 +162,4 @@ Firefox's linter rejects data files larger than 100 MB and parsed text larger th
 npx web-ext lint --source-dir .output/firefox-mv3 --no-config-discovery --ignore-files 'model/encoder/**'
 ```
 
-The bundled ONNX Runtime produces one `UNSAFE_VAR_ASSIGNMENT` warning about its generic dynamic-import loader. Production uses a bundled WASM factory and a fixed local WASM file. CSP scripts stay local; connections allow the extension itself and the two feed providers. Only the widget HTML pages are web-accessible, while model assets remain private. The warning remains visible for review; this prototype is not store-ready. Encoder downloads are verified separately by pinned sizes and hashes. Model inference and highlighting have also been checked in a dedicated headless Firefox profile.
+The bundled ONNX Runtime produces one `UNSAFE_VAR_ASSIGNMENT` warning about its generic dynamic-import loader. Production uses a bundled WASM factory and a fixed local WASM file. CSP scripts stay local; connections allow the extension itself and the two feed providers. Only the widget HTML pages and replacement photographs are web-accessible, while model assets remain private. The warning remains visible for review; this prototype is not store-ready. Encoder downloads are verified separately by pinned sizes and hashes. Model inference and highlighting have also been checked in a dedicated headless Firefox profile.

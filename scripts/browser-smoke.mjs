@@ -59,6 +59,7 @@ try {
         return new Response(
           `<rss><channel>
           <item><title>Community volunteers open a new garden</title><link>https://www.positive.news/test-garden/</link><description>Neighbours plant flowers together.</description></item>
+          <item><title>Solar panels brighten a village</title><link>https://www.positive.news/test-solar/</link><description>Residents celebrate their new energy project.</description></item>
           <item><title>Three killed in a shooting near community garden</title><link>https://www.positive.news/test-harm/</link><description>Police investigate.</description></item>
         </channel></rss>`,
           { headers: { 'Content-Type': 'application/rss+xml' } },
@@ -94,7 +95,7 @@ try {
   assert.equal(initial.flaggedPassages, 3);
   assert.equal(initial.reviewPassages, 2);
   assert.equal(await page.locator('img').count(), 0);
-  await page.locator('[data-mewnich-runner-host] iframe').waitFor();
+  await page.locator('[data-mewnich-runner-host]').waitFor();
   await page
     .frameLocator('[data-mewnich-good-news-host] iframe')
     .locator('#story-link')
@@ -114,14 +115,23 @@ try {
       (expected) =>
         document
           .querySelector('#detection-summary')
-          .textContent.startsWith(`${expected} potentially`),
+          .textContent.startsWith(`${expected} flagged passage`),
       count,
     );
   await expectCount(3);
+  assert.equal(await popup.locator('#preferences').getAttribute('open'), null);
+  assert.equal(
+    await popup.locator('#findings-section').getAttribute('open'),
+    null,
+  );
+  assert.ok(
+    await popup.locator('body').evaluate((body) => body.scrollHeight < 430),
+  );
   assert.equal(await popup.locator('#results li').count(), 3);
   assert.equal(await popup.locator('#reviews li').count(), 2);
   assert.equal(await popup.locator('#result-limit').isVisible(), false);
   await popup.evaluate(() => {
+    document.querySelector('#findings-section').open = true;
     document.querySelector('#review-section').open = true;
   });
   assert.match(await popup.locator('#reviews').innerText(), /Mixed context/u);
@@ -287,8 +297,12 @@ try {
     document
       .querySelector('#negative img')
       .getAttribute('src')
-      .startsWith('data:image/svg+xml'),
+      .includes('/replacements/'),
   );
+  await page.waitForFunction(() => {
+    const image = document.querySelector('#negative img');
+    return image.complete && image.naturalWidth > 0;
+  });
   await expectCount(2);
   assert.equal((await getSnapshot()).replacedImages, 2);
   assert.equal(
@@ -304,6 +318,37 @@ try {
     '/photo.svg?uncertain',
   );
   assert.equal((await getSnapshot()).highlights, false);
+  const selectedPhoto = await page.locator('#negative img').getAttribute('src');
+  // News sites hydrate audio/video players after the first scan. Their own
+  // headings and hidden menus must not make an article lose its replacement.
+  await page.evaluate(() => {
+    const player = document.createElement('div');
+    player.className = 'player';
+    player.hidden = true;
+    player.innerHTML =
+      '<div role="heading">Audio preview</div><h3>Playback settings</h3>';
+    document.querySelector('#negative').append(player);
+  });
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#negative img')
+      .getAttribute('src')
+      .includes('/replacements/'),
+  );
+  assert.equal(
+    await page.locator('#negative img').getAttribute('src'),
+    selectedPhoto,
+  );
+  assert.notEqual(
+    selectedPhoto,
+    await page.locator('#german img').getAttribute('src'),
+  );
+  await popup.evaluate(() => document.querySelector('#rescan').click());
+  await expectCount(2);
+  assert.equal(
+    await page.locator('#negative img').getAttribute('src'),
+    selectedPhoto,
+  );
 
   await page.evaluate(() => {
     document
@@ -317,7 +362,7 @@ try {
     document
       .querySelector('#negative img')
       .getAttribute('src')
-      .startsWith('data:image/svg+xml'),
+      .includes('/replacements/'),
   );
   await popup.evaluate(() => document.querySelector('#enabled').click());
   await page.waitForFunction(
@@ -347,8 +392,12 @@ try {
 
   await popup.evaluate(() => document.querySelector('#enabled').click());
   await expectCount(2);
-  await page.locator('[data-mewnich-runner-host] iframe').waitFor();
+  await page.locator('[data-mewnich-runner-host]').waitFor();
   const gameHost = page.locator('[data-mewnich-runner-host]');
+  assert.equal(await gameHost.locator('iframe').isVisible(), false);
+  await gameHost
+    .getByRole('button', { name: 'Expand Munich Cat Runner' })
+    .click();
   assert.equal(
     await page
       .frameLocator('[data-mewnich-runner-host] iframe')
@@ -364,6 +413,86 @@ try {
     .getByRole('button', { name: 'Expand Munich Cat Runner' })
     .click();
   assert.equal(await gameHost.locator('iframe').isVisible(), true);
+  const gameFrame = page.frameLocator('[data-mewnich-runner-host] iframe');
+  await gameFrame.locator('#runner-canvas').evaluate((canvas) => {
+    const context = canvas.getContext('2d');
+    const original = context.fillText;
+    context.fillText = function (text, x, y, ...rest) {
+      if (y > 140 && x > 100 && x < 350)
+        globalThis.__labelSize =
+          (Number.parseFloat(this.font.match(/[\d.]+px/u)?.[0]) *
+            canvas.clientWidth) /
+          440;
+      return original.call(this, text, x, y, ...rest);
+    };
+  });
+  await gameFrame.locator('#runner-canvas').dispatchEvent('pointerdown');
+  await gameFrame.locator('body').evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const timer = setInterval(() => {
+          if (!globalThis.__labelSize) return;
+          clearInterval(timer);
+          clearTimeout(timeout);
+          resolve();
+        }, 50);
+        const timeout = setTimeout(() => {
+          clearInterval(timer);
+          reject(new Error('No obstacle label drawn.'));
+        }, 5000);
+      }),
+  );
+  assert.ok(
+    await gameFrame
+      .locator('body')
+      .evaluate(() => globalThis.__labelSize >= 10.9),
+  );
+  if (process.env.PAGE_SCREENSHOT_PATH)
+    await page.screenshot({ path: process.env.PAGE_SCREENSHOT_PATH });
+  await page
+    .frameLocator('[data-mewnich-runner-host] iframe')
+    .locator('body')
+    .evaluate(() => {
+      globalThis.__mewnichSession = 'preserved';
+    });
+  await page.evaluate(() =>
+    document.querySelector('#calm').scrollIntoView({ block: 'start' }),
+  );
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-mewnich-widget]')].every(
+      (host) => host.hidden,
+    ),
+  );
+  assert.equal((await getSnapshot()).flaggedPassages, 2);
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  await page.evaluate(() =>
+    document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
+  );
+  await gameHost.waitFor();
+  assert.equal(
+    await page
+      .frameLocator('[data-mewnich-runner-host] iframe')
+      .locator('body')
+      .evaluate(() => globalThis.__mewnichSession),
+    'preserved',
+  );
+  assert.equal(await gameHost.locator('iframe').isVisible(), true);
+  assert.equal(
+    await page.locator('#negative img').getAttribute('src'),
+    selectedPhoto,
+  );
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.evaluate(() =>
+    document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
+  );
+  await gameHost.waitFor();
+  await page
+    .locator('[data-mewnich-good-news-host]')
+    .waitFor({ state: 'hidden' });
+  assert.equal(await gameHost.locator('iframe').isVisible(), true);
+  assert.ok((await gameHost.boundingBox()).width <= 358);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('[data-mewnich-good-news-host]').waitFor();
   await popup.evaluate(() => document.querySelector('#show-mini-game').click());
   await page.waitForFunction(
     () => !document.querySelector('[data-mewnich-runner-host]'),
@@ -373,6 +502,39 @@ try {
     .locator('#story-link')
     .filter({ hasText: 'Community volunteers' })
     .waitFor();
+  await newsFrame.locator('.homer-avatar').evaluate((image) => image.decode());
+  const animated = await newsFrame.locator('#next-btn').evaluate((button) => {
+    button.click();
+    return {
+      title: document.querySelector('#story-link').textContent,
+      accessibleTitle: document
+        .querySelector('#story-link')
+        .getAttribute('aria-label'),
+      talking: document
+        .querySelector('.scene')
+        .classList.contains('is-talking'),
+    };
+  });
+  assert.equal(animated.talking, true);
+  assert.notEqual(animated.title, animated.accessibleTitle);
+  await newsFrame.locator('#character').click();
+  assert.equal(
+    await newsFrame.locator('#story-link').textContent(),
+    animated.accessibleTitle,
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await newsFrame.locator('#next-btn').click();
+  assert.equal(
+    await newsFrame
+      .locator('.scene')
+      .evaluate((scene) => scene.classList.contains('is-talking')),
+    false,
+  );
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Community volunteers' })
+    .waitFor();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await worker.evaluate(() => {
     globalThis.__mewnichFeedsOffline = true;
   });
@@ -423,14 +585,18 @@ try {
     ),
   );
   console.log(
-    'Image/widget checks passed: responsive images, independent highlights, latest-source restoration, toggles, real feed rendering, cached/offline states, and paused requests.',
+    'Image/widget checks passed: bundled photos, stable random choices, responsive restoration, viewport visibility, game preservation, Homer animation, reduced motion, toggles, cached/offline feeds, and paused requests.',
   );
 
-  if (process.env.SCREENSHOT_PATH)
-    await popup.screenshot({
-      path: process.env.SCREENSHOT_PATH,
-      fullPage: true,
+  if (process.env.SCREENSHOT_PATH) {
+    await popup.evaluate(() => {
+      document.querySelector('#findings-section').open = false;
+      document.querySelector('#preferences').open = false;
     });
+    await popup.locator('body').screenshot({
+      path: process.env.SCREENSHOT_PATH,
+    });
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
   console.log(

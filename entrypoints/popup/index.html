@@ -9,89 +9,72 @@
     <main>
       <header>
         <span class="mark" aria-hidden="true">m.</span>
-        <div>
-          <p class="eyebrow">A calmer way to browse</p>
-          <h1>Mewnich</h1>
-        </div>
-      </header>
-
-      <section class="settings" aria-label="Extension settings">
-        <label class="toggle-row" for="enabled">
-          <span>
-            <strong>Enable Mewnich</strong>
-            <span class="hint">Check text and replace flagged images</span>
-          </span>
+        <h1>Mewnich</h1>
+        <label class="main-toggle" title="Enable Mewnich">
+          <span class="sr-only">Enable Mewnich</span>
           <input id="enabled" type="checkbox" role="switch" disabled />
         </label>
-        <p id="status" class="status" role="status">Loading settings…</p>
-        <label class="mode-row" for="detector-mode">
-          Detection method
-          <select id="detector-mode" disabled>
-            <option value="rules">Rules</option>
-            <option value="model">Small model (experimental)</option>
-          </select>
-        </label>
-        <p id="mode-description" class="hint"></p>
-        <div class="feature-options">
-          <label class="toggle-row sub-row" for="show-good-news">
-            <span
-              ><strong>Homer Good News</strong
-              ><span class="hint">Stories from positive-news feeds</span></span
-            >
+      </header>
+      <p id="status" class="status" role="status">Loading settings…</p>
+
+      <section class="page-summary" aria-label="On this page">
+        <p class="eyebrow">On this page</p>
+        <p id="detection-summary" class="summary" role="status">Connecting…</p>
+        <p id="image-summary" class="hint" hidden></p>
+      </section>
+
+      <details id="findings-section">
+        <summary>Detection details</summary>
+        <div class="detail-body">
+          <div class="actions">
+            <button id="highlight" type="button" aria-pressed="false" disabled>
+              Highlight passages
+            </button>
+            <button id="rescan" type="button" disabled>Rescan</button>
+          </div>
+          <ol
+            id="results"
+            class="results"
+            aria-label="Flagged passages"
+            hidden
+          ></ol>
+          <p id="result-limit" class="hint" hidden></p>
+          <details id="review-section" class="review-section" hidden>
+            <summary id="review-summary">Mixed or uncertain passages</summary>
+            <p class="hint">These keep their original images.</p>
+            <ol
+              id="reviews"
+              class="results reviews"
+              aria-label="Mixed or uncertain passages"
+            ></ol>
+            <p id="review-limit" class="hint" hidden></p>
+          </details>
+        </div>
+      </details>
+
+      <details id="preferences">
+        <summary>Preferences</summary>
+        <div class="detail-body settings">
+          <label class="toggle-row" for="show-good-news">
+            <span>Good news with Homer</span>
             <input id="show-good-news" type="checkbox" role="switch" disabled />
           </label>
-          <label class="toggle-row sub-row" for="show-mini-game">
-            <span
-              ><strong>Munich Cat Runner</strong
-              ><span class="hint">A small game on flagged pages</span></span
-            >
+          <label class="toggle-row" for="show-mini-game">
+            <span>Cat Runner</span>
             <input id="show-mini-game" type="checkbox" role="switch" disabled />
           </label>
+          <p class="hint">Appear while flagged text is on screen.</p>
+          <label class="mode-row" for="detector-mode">
+            Detection method
+            <select id="detector-mode" disabled>
+              <option value="rules">Rules</option>
+              <option value="model">Small model (experimental)</option>
+            </select>
+          </label>
+          <p id="mode-description" class="hint"></p>
         </div>
-      </section>
-
-      <section class="detection" aria-labelledby="detection-heading">
-        <div class="section-heading">
-          <h2 id="detection-heading">On this page</h2>
-          <button id="rescan" type="button" disabled>Rescan</button>
-        </div>
-        <p id="detection-summary" class="summary" role="status">
-          Connecting to this page…
-        </p>
-        <p id="image-summary" class="hint" hidden></p>
-        <button
-          id="highlight"
-          class="highlight"
-          type="button"
-          aria-pressed="false"
-          disabled
-        >
-          Highlight passages
-        </button>
-        <ol
-          id="results"
-          class="results"
-          aria-label="Potentially distressing passages"
-          hidden
-        ></ol>
-        <p id="result-limit" class="hint" hidden></p>
-        <details id="review-section" class="review-section" hidden>
-          <summary id="review-summary">Mixed or uncertain passages</summary>
-          <p class="hint">
-            Kept separate for review. Only flagged passages are highlighted.
-          </p>
-          <ol
-            id="reviews"
-            class="results reviews"
-            aria-label="Mixed or uncertain passages"
-          ></ol>
-          <p id="review-limit" class="hint" hidden></p>
-        </details>
-      </section>
-
-      <p class="note">
-        Text stays on your device. Detection may miss or misunderstand context.
-      </p>
+      </details>
+      <p class="note">Private, local detection. It can miss context.</p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

@@ -1,18 +1,25 @@
-// Replacement is driven by confirmed detector results, never by optional
-// highlighting or flags supplied by the website.
-export const catImage = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
-<rect width="640" height="400" fill="#dfece0"/>
-<path d="M176 178 165 82l91 55m127 0 91-55-11 96" fill="#e9a978" stroke="#754f42" stroke-linejoin="round" stroke-width="14"/>
-<path d="M168 205c0-83 68-140 152-140s152 57 152 140v24c0 84-68 139-152 139s-152-55-152-139z" fill="#f3c79d" stroke="#754f42" stroke-width="14"/>
-<path d="M240 218h4m152 0h4" stroke="#453c38" stroke-linecap="round" stroke-width="18"/>
-<path d="m306 253 14 12 14-12" fill="#d88778" stroke="#754f42" stroke-linejoin="round" stroke-width="8"/>
-<path d="M320 265c-8 22-27 26-44 15m44-15c8 22 27 26 44 15" fill="none" stroke="#754f42" stroke-linecap="round" stroke-width="7"/>
-<path d="m285 253-87-13m87 29-88 16m243-45-85 13m85 32-87-16" stroke="#754f42" stroke-linecap="round" stroke-width="6"/>
-</svg>`)}`;
+import type { ReplacementImage } from './replacement-images.ts';
 
 const headings = 'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"]';
 const excluded = 'nav,header,footer,[role="navigation"],[data-mewnich-widget]';
+const playerControls =
+  'audio,video,.player,.video-js,[data-player],[role="menu"],[role="toolbar"],[role="dialog"]';
+
+function isStoryHeading(heading: Element): boolean {
+  // Media players add titles and settings menus inside otherwise single-story
+  // cards. These are controls, rather than neighbouring article headlines.
+  if (
+    !heading.textContent?.trim() ||
+    heading.closest(`${playerControls},[hidden],[inert],[aria-hidden="true"]`)
+  )
+    return false;
+  if (typeof heading.checkVisibility === 'function')
+    return heading.checkVisibility({
+      checkOpacity: true,
+      checkVisibilityCSS: true,
+    });
+  return true;
+}
 
 function storyImages(elements: readonly Element[]): HTMLImageElement[] {
   const images = new Set<HTMLImageElement>();
@@ -26,7 +33,11 @@ function storyImages(elements: readonly Element[]): HTMLImageElement[] {
     ) {
       if (container.matches('body,html,main,nav')) break;
       // Never expand across multiple news cards or an entire page section.
-      if (container.querySelectorAll(headings).length > 1) break;
+      if (
+        Array.from(container.querySelectorAll(headings)).filter(isStoryHeading)
+          .length > 1
+      )
+        break;
       const local = Array.from(
         container.querySelectorAll<HTMLImageElement>('img'),
       );
@@ -54,9 +65,107 @@ type Attributes = Record<string, string | null>;
 
 export function createImageReplacement(
   document: Document,
-  onCount: (count: number) => void = () => {},
+  replacements: readonly ReplacementImage[],
 ) {
+  if (!replacements.length) throw new Error('Replacement photos are missing.');
   const window = document.defaultView!;
+  const layouts = new Map<
+    HTMLElement,
+    {
+      original: string | null;
+      applied: string;
+      properties: {
+        name: string;
+        value: string;
+        priority: string;
+        appliedValue: string;
+        appliedPriority: string;
+      }[];
+    }
+  >();
+
+  function fitOriginalBox(image: HTMLImageElement) {
+    if (layouts.has(image)) return;
+    const box = image.getBoundingClientRect();
+    const frame = image.closest('picture')?.getBoundingClientRect();
+    const width =
+      box.width || frame?.width || image.width || image.naturalWidth;
+    const height =
+      box.height || frame?.height || image.height || image.naturalHeight;
+    if (!width || !height) return;
+    const original = image.getAttribute('style');
+    const properties = ['aspect-ratio', 'object-fit'].map((name) => ({
+      name,
+      value: image.style.getPropertyValue(name),
+      priority: image.style.getPropertyPriority(name),
+    }));
+    const ratio = `${width} / ${height}`;
+    image.style.setProperty('aspect-ratio', ratio, 'important');
+    image.style.setProperty('object-fit', 'cover', 'important');
+    layouts.set(image, {
+      original,
+      applied: image.getAttribute('style')!,
+      properties: properties.map((property) => ({
+        ...property,
+        appliedValue: image.style.getPropertyValue(property.name),
+        appliedPriority: image.style.getPropertyPriority(property.name),
+      })),
+    });
+  }
+
+  function restoreLayout(element: Element) {
+    const image = element as HTMLImageElement;
+    const layout = layouts.get(image);
+    if (!layout) return;
+    if (image.getAttribute('style') === layout.applied)
+      write(image, 'style', layout.original);
+    else {
+      // Keep later site styles and restore only properties we still own.
+      for (const property of layout.properties) {
+        if (
+          image.style.getPropertyValue(property.name) !==
+            property.appliedValue ||
+          image.style.getPropertyPriority(property.name) !==
+            property.appliedPriority
+        )
+          continue;
+        if (property.value)
+          image.style.setProperty(
+            property.name,
+            property.value,
+            property.priority,
+          );
+        else image.style.removeProperty(property.name);
+      }
+    }
+    layouts.delete(image);
+  }
+  const choices = new WeakMap<Element, ReplacementImage>();
+  let remaining: ReplacementImage[] = [];
+  let lastChoice: ReplacementImage | undefined;
+
+  function chooseImage(element: Element): ReplacementImage {
+    const existing = choices.get(element);
+    if (existing) return existing;
+    if (!remaining.length) {
+      remaining = [...replacements];
+      for (let index = remaining.length - 1; index > 0; index--) {
+        const swap = Math.floor(Math.random() * (index + 1));
+        [remaining[index], remaining[swap]] = [
+          remaining[swap]!,
+          remaining[index]!,
+        ];
+      }
+      // Avoid repeating the last image when starting the next shuffled round.
+      const last = remaining.length - 1;
+      if (last > 0 && remaining[last] === lastChoice)
+        [remaining[0], remaining[last]] = [remaining[last]!, remaining[0]!];
+    }
+    const choice = remaining.pop()!;
+    choices.set(element, choice);
+    lastChoice = choice;
+    return choice;
+  }
   const managed = new Map<
     Element,
     { original: Attributes; applied: Attributes }
@@ -78,6 +187,7 @@ export function createImageReplacement(
       if (element.getAttribute(name) === state.applied[name])
         write(element, name, value);
     }
+    restoreLayout(element);
     managed.delete(element);
   }
 
@@ -109,17 +219,15 @@ export function createImageReplacement(
     }
     for (const element of managed.keys())
       if (!wanted.has(element)) restore(element);
-    for (const element of wanted)
-      replace(
-        element,
-        element.tagName === 'IMG'
-          ? { src: catImage, srcset: null, alt: 'A cheerful cat illustration' }
-          : { srcset: null },
-      );
-    if (count !== images.size) {
-      count = images.size;
-      onCount(count);
+    for (const element of wanted) {
+      if (element.tagName === 'IMG') {
+        // The replacement's intrinsic size must not resize a site's news card.
+        fitOriginalBox(element as HTMLImageElement);
+        const image = chooseImage(element);
+        replace(element, { src: image.src, srcset: null, alt: image.alt });
+      } else replace(element, { srcset: null });
     }
+    count = images.size;
   }
 
   const observer = new window.MutationObserver(() => {

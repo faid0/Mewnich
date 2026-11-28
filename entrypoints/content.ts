@@ -16,6 +16,8 @@ import {
 } from '../utils/settings';
 import { createImageReplacement } from '../utils/image-replacement';
 import { createPageWidgets } from '../utils/page-widgets';
+import { createVisiblePassages } from '../utils/visible-passages';
+import { replacementImages } from '../utils/replacement-images';
 import {
   isDetectorMode,
   isModelReply,
@@ -32,23 +34,32 @@ export default defineContentScript({
     let currentMode: DetectorMode | undefined;
     let withNews: boolean | undefined;
     let withGame: boolean | undefined;
-    let flaggedPassages = 0;
+    let visiblePassages = 0;
     let invalidated = false;
     const widgets = createPageWidgets(document);
     function syncWidgets() {
-      widgets.update(
-        currentEnabled === true,
-        flaggedPassages,
-        images.count,
-        withGame === true,
-        withNews === true,
-      );
+      widgets.update({
+        enabled: currentEnabled === true,
+        visiblePassages,
+        showGame: withGame === true,
+        showNews: withNews === true,
+      });
     }
-    const images = createImageReplacement(document, syncWidgets);
-    function onResults(matches: { elements: Element[] }[]) {
-      flaggedPassages = matches.length;
-      images.setMatches(matches.map((match) => match.elements));
+    const images = createImageReplacement(
+      document,
+      replacementImages.map((image) => ({
+        src: browser.runtime.getURL(image.path),
+        alt: image.alt,
+      })),
+    );
+    const visibility = createVisiblePassages(document, (count) => {
+      visiblePassages = count;
       syncWidgets();
+    });
+    function onResults(matches: { elements: Element[] }[]) {
+      const elements = matches.map((match) => match.elements);
+      images.setMatches(elements);
+      visibility.setMatches(elements);
     }
     let detector = createPageDetector(document, { onResults });
 
@@ -146,6 +157,7 @@ export default defineContentScript({
       browser.runtime.onMessage.removeListener(onMessage);
       detector.dispose();
       images.dispose();
+      visibility.dispose();
       widgets.dispose();
     });
 
