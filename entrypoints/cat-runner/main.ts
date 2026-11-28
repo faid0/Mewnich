@@ -1054,7 +1054,7 @@ function frame(now: number) {
 
   requestAnimationFrame(frame);
   window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
-window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
+  window.parent?.postMessage({ type: 'mewnich-cat-runner-ready' }, '*');
 }
 
 requestAnimationFrame(frame);

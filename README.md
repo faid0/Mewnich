@@ -50,9 +50,10 @@ Builds and zip archives are written to `.output/`, which is ignored by Git. Stor
 
 ```text
 entrypoints/
-  background.ts     Toolbar badge; future background tasks and API calls
-  cat-runner/       Unlisted iframe game: cat jumping over Munich landmarks
-  content.ts        Replaces mock-flagged images with a cat and mounts the runner iframe
+  background.ts     Toolbar badge; fetches & filters good-news RSS feeds
+  cat-runner/       Unlisted iframe game: cat with Trachtenhut jumping over Munich landmarks
+  content.ts        Replaces mock-flagged images with a cat and mounts runner & good-news iframes
+  good-news/        Unlisted iframe displaying selected uplifting stories from media feeds
   popup/            Toolbar popup with a saved on/off switch
 examples/
   mock-news.html    Mock news page with pre-flagged isBadNews boolean examples
@@ -60,7 +61,8 @@ scripts/
   serve-mock.mjs    Local HTTP server (`npm run mock`) for testing the mock page
 utils/
   badNewsFilter.ts  Boolean flag helpers and mock filter results
-  settings.ts       Typed local settings shared by all three contexts
+  goodNews.ts       RSS parser, negative-news filter, positivity scorer, and Munich fallback pool
+  settings.ts       Typed local settings and cached good-news feed data
 wxt.config.ts       Extension metadata, permissions, browser configuration
 ```
 

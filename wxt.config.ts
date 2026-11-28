@@ -25,9 +25,18 @@ export default defineConfig({
     description:
       'A calmer way to browse, with cute cats and uplifting news from Munich.',
     permissions: ['storage'],
+    host_permissions: [
+      'https://www.goodnewsnetwork.org/*',
+      'https://www.positive.news/*',
+    ],
     web_accessible_resources: [
       {
-        resources: ['cat-runner.html', 'chunks/*', 'assets/*'],
+        resources: [
+          'cat-runner.html',
+          'good-news.html',
+          'chunks/*',
+          'assets/*',
+        ],
         matches: ['http://*/*', 'https://*/*'],
       },
     ],

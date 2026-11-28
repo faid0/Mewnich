@@ -21,14 +21,35 @@
         <label class="toggle-row" for="enabled">
           <span>
             <strong>Enable Mewnich</strong>
-            <span class="hint">A calmer browsing companion</span>
+            <span class="hint">Replace bad-news thumbnails with cats</span>
           </span>
           <input id="enabled" type="checkbox" role="switch" disabled />
         </label>
+
+        <div id="feature-options" class="feature-options">
+          <label class="toggle-row sub-row" for="show-good-news">
+            <span>
+              <strong>Homer Good News</strong>
+              <span class="hint">Good-news speech bubble from Homer</span>
+            </span>
+            <input id="show-good-news" type="checkbox" role="switch" disabled />
+          </label>
+
+          <label class="toggle-row sub-row" for="show-mini-game">
+            <span>
+              <strong>Munich Cat Runner</strong>
+              <span class="hint">Play the cat mini game on flagged pages</span>
+            </span>
+            <input id="show-mini-game" type="checkbox" role="switch" disabled />
+          </label>
+        </div>
+
         <p id="status" class="status" role="status">Loading settings…</p>
       </section>
 
-      <p class="note">Cute cats and uplifting Munich news are coming soon.</p>
+      <p class="note">
+        Choose whether Homer shares good news, the Cat Runner appears, or both.
+      </p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

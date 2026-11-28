@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mewnich Good News</title>
+  </head>
+  <body>
+    <div class="scene">
+      <div class="bubble" role="region" aria-label="Homer Good News caption">
+        <div class="bubble-top">
+          <span id="story-source" class="source">Homer · Good News</span>
+          <div class="bubble-controls">
+            <button
+              id="next-btn"
+              type="button"
+              class="mini-btn"
+              title="Next good news story"
+            >
+              Next ›
+            </button>
+            <button
+              id="refresh-btn"
+              type="button"
+              class="mini-btn"
+              title="Refresh good news feeds"
+            >
+              ↻
+            </button>
+          </div>
+        </div>
+
+        <a
+          id="story-link"
+          class="caption-link"
+          href="https://www.muenchen.de/en"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Finding uplifting news…
+        </a>
+
+        <p id="story-summary" class="story-summary"></p>
+
+        <div class="bubble-footer">
+          <span id="story-topic" class="topic-pill">Munich</span>
+          <a
+            id="read-more-link"
+            class="open-cue"
+            href="https://www.muenchen.de/en"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Read story ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="character-wrap" aria-hidden="true">
+        <svg
+          class="homer-avatar"
+          viewBox="0 0 116 130"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <!-- White polo shirt / shoulders -->
+          <path
+            d="M22 128 C25 104, 40 97, 59 97 C78 97, 93 104, 96 128 Z"
+            fill="#ffffff"
+            stroke="#231f20"
+            stroke-width="2.8"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M44 98 L58 109 L73 98"
+            fill="#f4f6f8"
+            stroke="#231f20"
+            stroke-width="2.4"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M58 109 L58 124"
+            stroke="#231f20"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+
+          <!-- Neck -->
+          <rect
+            x="48"
+            y="84"
+            width="21"
+            height="16"
+            fill="#ffd90f"
+            stroke="#231f20"
+            stroke-width="2.6"
+          />
+
+          <!-- Homer's iconic two curved top hairs -->
+          <path
+            d="M49 20 C49 10, 59 10, 60 19"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+          <path
+            d="M57 20 C58 11, 68 11, 68 21"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+
+          <!-- Bald dome head + jaw -->
+          <path
+            d="M36 48 C35 28, 45 18, 60 18 C75 18, 86 29, 86 48 L86 70 C86 83, 75 91, 59 91 C44 91, 36 82, 36 68 Z"
+            fill="#ffd90f"
+            stroke="#231f20"
+            stroke-width="2.8"
+            stroke-linejoin="round"
+          />
+
+          <!-- Classic Homer M-shaped side hair above the ear -->
+          <path
+            d="M72 52 L75 43 L79 51 L83 43 L85 52"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+
+          <!-- Ear -->
+          <circle
+            cx="87"
+            cy="60"
+            r="6.2"
+            fill="#ffd90f"
+            stroke="#231f20"
+            stroke-width="2.5"
+          />
+          <path
+            d="M85 59 Q88 58 87 62"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+
+          <!-- Big round cartoon eyes looking left toward the speech bubble -->
+          <circle
+            cx="43"
+            cy="52"
+            r="10.5"
+            fill="#ffffff"
+            stroke="#231f20"
+            stroke-width="2.5"
+          />
+          <circle
+            cx="62"
+            cy="52"
+            r="10.5"
+            fill="#ffffff"
+            stroke="#231f20"
+            stroke-width="2.5"
+          />
+          <circle cx="40" cy="52" r="2.5" fill="#231f20" />
+          <circle cx="59" cy="52" r="2.5" fill="#231f20" />
+
+          <!-- Homer's round tan beard-stubble muzzle -->
+          <path
+            d="M34 73 C33 65, 42 62, 55 63 C67 64, 74 71, 72 80 C70 88, 59 92, 47 90 C38 89, 34 81, 34 73 Z"
+            fill="#d9b37c"
+            stroke="#231f20"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+
+          <!-- Rounded nose pointing slightly left -->
+          <path
+            d="M46 58 C34 57, 32 67, 45 67"
+            fill="#ffd90f"
+            stroke="#231f20"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+
+          <!-- Friendly smile inside the stubble muzzle -->
+          <path
+            d="M39 75 Q50 82 62 75"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+          <path
+            d="M60 73 Q64 75 62 78"
+            fill="none"
+            stroke="#231f20"
+            stroke-width="1.9"
+            stroke-linecap="round"
+          />
+        </svg>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
