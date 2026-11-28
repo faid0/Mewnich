@@ -1,5 +1,6 @@
 import { storage } from 'wxt/utils/storage';
 import type { DetectorMode } from '../shared/model-messages';
+import type { GoodNewsPayload } from './good-news';
 
 export const enabled = storage.defineItem<boolean>('local:enabled', {
   fallback: true,
@@ -10,4 +11,15 @@ export const detectorMode = storage.defineItem<DetectorMode>(
   {
     fallback: 'rules',
   },
+);
+
+export const showGoodNews = storage.defineItem<boolean>('local:showGoodNews', {
+  fallback: true,
+});
+export const showMiniGame = storage.defineItem<boolean>('local:showMiniGame', {
+  fallback: true,
+});
+export const goodNewsCache = storage.defineItem<GoodNewsPayload | null>(
+  'local:goodNewsCache',
+  { fallback: null },
 );

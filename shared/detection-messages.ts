@@ -21,6 +21,7 @@ export interface DetectionSnapshot {
   limited: boolean;
   results: DetectedPassage[];
   reviews: DetectedPassage[];
+  replacedImages?: number;
 }
 
 export type DetectionMessage =

@@ -8,7 +8,14 @@ import {
   createPageDetector,
   type BatchClassifier,
 } from '../utils/page-detector';
-import { enabled, detectorMode } from '../utils/settings';
+import {
+  enabled,
+  detectorMode,
+  showGoodNews,
+  showMiniGame,
+} from '../utils/settings';
+import { createImageReplacement } from '../utils/image-replacement';
+import { createPageWidgets } from '../utils/page-widgets';
 import {
   isDetectorMode,
   isModelReply,
@@ -21,10 +28,29 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
-    let detector = createPageDetector(document);
     let currentEnabled: boolean | undefined;
     let currentMode: DetectorMode | undefined;
+    let withNews: boolean | undefined;
+    let withGame: boolean | undefined;
+    let flaggedPassages = 0;
     let invalidated = false;
+    const widgets = createPageWidgets(document);
+    function syncWidgets() {
+      widgets.update(
+        currentEnabled === true,
+        flaggedPassages,
+        images.count,
+        withGame === true,
+        withNews === true,
+      );
+    }
+    const images = createImageReplacement(document, syncWidgets);
+    function onResults(matches: { elements: Element[] }[]) {
+      flaggedPassages = matches.length;
+      images.setMatches(matches.map((match) => match.elements));
+      syncWidgets();
+    }
+    let detector = createPageDetector(document, { onResults });
 
     const modelBatch: BatchClassifier = async (inputs, signal) => {
       if (signal.aborted)
@@ -63,7 +89,9 @@ export default defineContentScript({
       if (
         invalidated ||
         currentEnabled === undefined ||
-        currentMode === undefined
+        currentMode === undefined ||
+        withNews === undefined ||
+        withGame === undefined
       )
         return;
       if (detector.mode !== currentMode) {
@@ -72,10 +100,12 @@ export default defineContentScript({
         detector = createPageDetector(document, {
           mode: currentMode,
           classifyBatch: modelBatch,
+          onResults,
         });
         detector.setEnabled(currentEnabled);
         detector.setHighlights(highlights);
       } else detector.setEnabled(currentEnabled);
+      syncWidgets();
     }
 
     function onMessage(
@@ -87,7 +117,7 @@ export default defineContentScript({
       if (message.type === 'mewnich:rescan') detector.rescan();
       if (message.type === 'mewnich:highlight')
         detector.setHighlights(message.enabled);
-      sendResponse(detector.getSnapshot());
+      sendResponse({ ...detector.getSnapshot(), replacedImages: images.count });
     }
 
     browser.runtime.onMessage.addListener(onMessage);
@@ -99,20 +129,37 @@ export default defineContentScript({
       currentMode = isDetectorMode(value) ? value : 'rules';
       applySettings();
     });
+    const unwatchNews = showGoodNews.watch((value) => {
+      withNews = value;
+      applySettings();
+    });
+    const unwatchGame = showMiniGame.watch((value) => {
+      withGame = value;
+      applySettings();
+    });
     ctx.onInvalidated(() => {
       invalidated = true;
       unwatch();
       unwatchMode();
+      unwatchNews();
+      unwatchGame();
       browser.runtime.onMessage.removeListener(onMessage);
       detector.dispose();
+      images.dispose();
+      widgets.dispose();
     });
 
-    const [initialValue, initialMode] = await Promise.all([
-      enabled.getValue(),
-      detectorMode.getValue(),
-    ]);
+    const [initialValue, initialMode, initialNews, initialGame] =
+      await Promise.all([
+        enabled.getValue(),
+        detectorMode.getValue(),
+        showGoodNews.getValue(),
+        showMiniGame.getValue(),
+      ]);
     currentEnabled ??= initialValue;
     currentMode ??= isDetectorMode(initialMode) ? initialMode : 'rules';
+    withNews ??= initialNews;
+    withGame ??= initialGame;
     applySettings();
   },
 });

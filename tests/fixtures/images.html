@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mewnich image playground</title>
+    <style>
+      body {
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 20px;
+        font: 17px/1.6 system-ui;
+        background: #faf8f2;
+        color: #263e38;
+      }
+      article {
+        margin: 24px 0;
+        padding: 20px;
+        background: white;
+        border: 1px solid #dde3d8;
+        border-radius: 16px;
+      }
+      img {
+        display: block;
+        max-width: 100%;
+        object-fit: cover;
+        border-radius: 12px;
+      }
+      h2 {
+        font-size: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mewnich image playground</h1>
+    <p>
+      Four stories for trying image replacement. Open Mewnich to compare
+      detection methods.
+    </p>
+    <article id="negative">
+      <picture
+        ><source srcset="/photo.svg?responsive" />
+        <img
+          src="/photo.svg?original"
+          srcset="/photo.svg?small 1x"
+          alt="Original story illustration"
+          width="300"
+          height="160"
+      /></picture>
+      <h2>Three killed in a city centre shooting</h2>
+      <p>Police investigate the incident.</p>
+    </article>
+    <article id="recovery">
+      <img
+        src="/photo.svg?recovery"
+        alt="Recovery story illustration"
+        width="300"
+        height="160"
+      />
+      <h2>Cancer patient celebrates her recovery</h2>
+      <p>She is back home with her family.</p>
+    </article>
+    <article id="german" lang="de">
+      <img
+        src="/photo.svg?german"
+        alt="Illustration zum Bericht"
+        width="300"
+        height="160"
+      />
+      <h2>Drei Menschen bei einem Verkehrsunfall getötet</h2>
+      <p>Die Polizei untersucht den Unfall.</p>
+    </article>
+    <article id="uncertain">
+      <img
+        src="/photo.svg?uncertain"
+        alt="Unconfirmed report illustration"
+        width="300"
+        height="160"
+      />
+      <h2>Reports of an explosion remain unverified</h2>
+      <p>Officials have not confirmed what happened.</p>
+    </article>
+  </body>
+</html>

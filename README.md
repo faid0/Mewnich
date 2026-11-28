@@ -1,6 +1,6 @@
 # Mewnich
 
-A Chrome/Firefox extension that detects potentially distressing English and German text. It runs locally, explains its decisions, and can highlight passages. Image replacement with cats is planned for a later stage.
+A Chrome/Firefox extension that detects potentially distressing English and German text, replaces associated article images with cats, and offers an optional Cat Runner game and Homer good-news widget. Detection runs locally and can explain and highlight passages.
 
 Built with [WXT](https://wxt.dev/), TypeScript, and plain HTML/CSS.
 
@@ -22,9 +22,11 @@ npm run model:setup
 
 This downloads and verifies about **135 MB** into ignored `.cache/model/encoder/`. The small trained head is already in `model/head.json`; setup does not retrain it. Builds copy the model into the extension for offline use. No model downloads or remote inference happen while browsing. All model assets together remain strictly below **200 MB**.
 
-Open a normal web page, then the Mewnich popup. Choose a detection method and optionally **Highlight passages**. Rules are the default; model failures are shown explicitly. Pause to stop detection and clear highlights.
+Open a normal web page, then the Mewnich popup. Choose a detection method and optionally **Highlight passages**. Rules are the default; model failures are shown explicitly. Confirmed flags replace associated article images automatically; highlighting is independent. Recovery and uncertain passages keep their images. Pause to restore images, clear highlights, and remove widgets. The two widget toggles are saved independently.
 
 For a local demo, run `npm run demo` and open `http://127.0.0.1:4173` in the development browser. With Rules, expect **three flags and two passages for review**. The demo includes recovery stories that should stay unflagged and a button to insert another passage.
+
+Open `http://127.0.0.1:4173/images` to try responsive image replacement. With Rules, expect **two flags and two replaced images**; the recovery story and unconfirmed report stay unchanged. Both demos use actual classification rather than preassigned image flags. Widgets can appear on flagged text-only pages too.
 
 ## Build and check
 
@@ -48,26 +50,30 @@ For an optional browser smoke test after model setup:
 CHROMIUM_PATH=/path/to/chromium npm run test:browser
 ```
 
-Use a Chromium build that supports unpacked extensions. The test uses a temporary profile and local fixture server to check both engines, popup controls, live updates, highlights, pause/resume, German detection, and browser/offline model agreement. It also checks for external application requests. `playwright-core` does not download a browser automatically. Set `SCREENSHOT_PATH=/tmp/mewnich-popup.png` to save a popup screenshot.
+Use a Chromium build that supports unpacked extensions. The test uses a temporary profile and local fixture server to check both engines, popup controls, live updates, highlights, pause/resume, German detection, browser/offline model agreement, responsive image restoration, widgets, and cached/offline news. RSS responses are mocked and unexpected external requests fail the test. `playwright-core` does not download a browser automatically. Set `SCREENSHOT_PATH=/tmp/mewnich-popup.png` to save a popup screenshot.
 
 ## Find your way around
 
-| Location                                           | Purpose                                                          |
-| -------------------------------------------------- | ---------------------------------------------------------------- |
-| `entrypoints/content.ts`                           | Starts/stops the detector and handles popup requests             |
-| `utils/page-detector.ts`                           | Scan lifecycle, batching, cache, live updates, highlights        |
-| `utils/text-extraction.ts`                         | Readable text, headline/summary grouping, deduplication          |
-| `utils/news-classifier.ts`, `utils/topic-rules.ts` | English/German context rules                                     |
-| `model/browser-runtime.ts`, `model/classifier.ts`  | Local encoder inference and learned classification head          |
-| `entrypoints/background.ts`                        | Shared model requests and toolbar badge                          |
-| `entrypoints/popup/`, `assets/detection.css`       | Popup UI and page highlights                                     |
-| `shared/`, `utils/settings.ts`                     | Common types, messages, labels, saved settings                   |
-| `model/training-data.ts`, `scripts/`               | Optional retraining, evaluation, downloads, demo, browser checks |
-| `evaluation/`, `tests/`                            | Labeled examples, model report, and regression tests             |
+| Location                                            | Purpose                                                          |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `entrypoints/content.ts`                            | Starts/stops the detector and handles popup requests             |
+| `utils/page-detector.ts`                            | Scan lifecycle, batching, cache, live updates, highlights        |
+| `utils/text-extraction.ts`                          | Readable text, headline/summary grouping, deduplication          |
+| `utils/image-replacement.ts`                        | Article image association, replacement, and original attributes  |
+| `utils/page-widgets.ts`                             | Shadow-root widget hosts, iframe lifecycle, dismiss/minimize     |
+| `utils/good-news.ts`                                | RSS/Atom parsing, shared context filtering, topic ranking        |
+| `entrypoints/cat-runner/`, `entrypoints/good-news/` | Game and Homer widget pages                                      |
+| `utils/news-classifier.ts`, `utils/topic-rules.ts`  | English/German context rules                                     |
+| `model/browser-runtime.ts`, `model/classifier.ts`   | Local encoder inference and learned classification head          |
+| `entrypoints/background.ts`                         | Shared model requests, feed fetching/cache, and toolbar badge    |
+| `entrypoints/popup/`, `assets/detection.css`        | Popup UI and page highlights                                     |
+| `shared/`, `utils/settings.ts`                      | Common types, messages, labels, saved settings                   |
+| `model/training-data.ts`, `scripts/`                | Optional retraining, evaluation, downloads, demo, browser checks |
+| `evaluation/`, `tests/`                             | Labeled examples, model report, and regression tests             |
 
 Start with `content.ts` → `page-detector.ts` → `text-extraction.ts`. A scan passes the extracted text to either the rules or the model; both return the same `flag`, `leave`, or `review` decision. Only flags are highlighted.
 
-Tests are grouped into three files: `news-classifier.test.ts` checks text decisions and context, `model.test.ts` checks model files, size limits, messages, and separation of training/evaluation data, and `page-detector.test.ts` checks DOM extraction, updates, highlights, and scan cancellation. Files under `evaluation/` contain example data and the comparison report.
+Tests are grouped into three files: `news-classifier.test.ts` checks text decisions, context, and feed parsing/filtering; `model.test.ts` checks model files, size limits, messages, and separation of training/evaluation data; `page-detector.test.ts` checks DOM extraction, updates, highlights, image restoration, and scan cancellation. Files under `evaluation/` contain example data and the comparison report.
 
 Training data and evaluation examples account for much of the repository's size. They are development inputs; they are not included in the extension. Large downloaded weights live in `.cache/`, generated browser packages in `.output/`, and WXT's types/profile in `.wxt/`. The small head is versioned so the experiment can be reproduced. Run `npm run model:train` only when intentionally changing the training examples or settings.
 
@@ -109,11 +115,15 @@ The six CNN excerpts were supplied by the user; the other examples were authored
 
 ## Limits and privacy
 
+Image association stays within nearby containers with at most one heading and up to four images. Ambiguous multi-story containers, navigation, and small icons are skipped. It does not identify what an image depicts. Replacement handles `src`, `srcset`, and `<picture>` sources, tracks later site updates, and restores original attributes on pause or changed decisions. Some site layouts and CSPs can prevent image replacement or widget iframes; widgets show a short fallback when blocked.
+
+Homer fetches the public Good News Network and Positive News feeds only while Mewnich and that widget are enabled. The background shares requests, enforces a 4.5-second timeout and 1 MB limit per feed, and caches up to six selected articles for 15 minutes. Screening uses the existing English context rules, followed by topic ranking. This is heuristic selection, not a guarantee of uplifting content. Cached real articles may remain available offline with a **Cached** label; otherwise the widget shows an unavailable state. There are no fabricated fallback stories. Cat Runner keeps its high score locally; sound starts off and animation pauses when minimized or the tab is hidden.
+
 - Only the top-level document is scanned. Hidden content, navigation, scripts, code snippets, and editable fields are skipped. Iframes, shadow roots, text inside images/canvas, and CSS-generated text are not covered.
 - Extraction stops at 20,000 visited nodes, 2.7 million collected characters, or 1,500 chunks and reports when limited. Chunks contain at most 1,800 characters. Rules yield between batches of 40; model messages contain at most eight passages. The encoder truncates at 512 tokens.
 - The popup shows the first 20 flags and first 10 reviews while retaining total counts. Headline grouping depends on page markup. Negation, quotations, competing events, and unfamiliar language can be misunderstood. Model training/evaluation cover English and German only.
 - Tab and background model caches each hold up to 2,000 assessments in memory. Tab caches clear on pause/disposal; the shared model cache can outlive a tab and clears on pause or switching to Rules. New scans, edits, pause, disposal, and engine changes discard stale asynchronous results. An inference already running may finish.
-- Page text stays in tab/background memory. Nothing is sent to a server or saved to extension storage. Storage contains only the enabled state and detection method. There are no analytics or remote inference services. The only API permission is `storage`; content scripts match HTTP/HTTPS pages, subject to browser site-access settings.
+- Page text stays in tab/background memory and is never sent to a server or saved to extension storage. Storage contains enabled/detector/widget preferences and public good-news cache data; the game uses extension-origin local storage for its high score. RSS requests omit credentials and the page referrer and carry no scanned text or page URL. Feed providers still receive ordinary network information such as the requesting IP address. There are no analytics or remote inference services. The API permission is `storage`, with host permissions limited to the two feed providers. Content scripts match HTTP/HTTPS pages, subject to browser site-access settings.
 
 ## Model files and Git
 
@@ -133,4 +143,4 @@ Firefox's linter rejects data files larger than 100 MB and parsed text larger th
 npx web-ext lint --source-dir .output/firefox-mv3 --no-config-discovery --ignore-files 'model/encoder/**'
 ```
 
-The bundled ONNX Runtime produces one `UNSAFE_VAR_ASSIGNMENT` warning about its generic dynamic-import loader. Production uses a bundled WASM factory, a fixed local WASM file, and a self-only content security policy. The warning remains visible for review; this prototype is not store-ready. Encoder downloads are verified separately by pinned sizes and hashes. Model inference and highlighting have also been checked in a dedicated headless Firefox profile.
+The bundled ONNX Runtime produces one `UNSAFE_VAR_ASSIGNMENT` warning about its generic dynamic-import loader. Production uses a bundled WASM factory and a fixed local WASM file. CSP scripts stay local; connections allow the extension itself and the two feed providers. Only the widget HTML pages are web-accessible, while model assets remain private. The warning remains visible for review; this prototype is not store-ready. Encoder downloads are verified separately by pinned sizes and hashes. Model inference and highlighting have also been checked in a dedicated headless Firefox profile.

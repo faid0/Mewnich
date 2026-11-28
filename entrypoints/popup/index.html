@@ -18,8 +18,8 @@
       <section class="settings" aria-label="Extension settings">
         <label class="toggle-row" for="enabled">
           <span>
-            <strong>Check page text</strong>
-            <span class="hint">English &amp; German news</span>
+            <strong>Enable Mewnich</strong>
+            <span class="hint">Check text and replace flagged images</span>
           </span>
           <input id="enabled" type="checkbox" role="switch" disabled />
         </label>
@@ -32,6 +32,22 @@
           </select>
         </label>
         <p id="mode-description" class="hint"></p>
+        <div class="feature-options">
+          <label class="toggle-row sub-row" for="show-good-news">
+            <span
+              ><strong>Homer Good News</strong
+              ><span class="hint">Stories from positive-news feeds</span></span
+            >
+            <input id="show-good-news" type="checkbox" role="switch" disabled />
+          </label>
+          <label class="toggle-row sub-row" for="show-mini-game">
+            <span
+              ><strong>Munich Cat Runner</strong
+              ><span class="hint">A small game on flagged pages</span></span
+            >
+            <input id="show-mini-game" type="checkbox" role="switch" disabled />
+          </label>
+        </div>
       </section>
 
       <section class="detection" aria-labelledby="detection-heading">
@@ -42,6 +58,7 @@
         <p id="detection-summary" class="summary" role="status">
           Connecting to this page…
         </p>
+        <p id="image-summary" class="hint" hidden></p>
         <button
           id="highlight"
           class="highlight"

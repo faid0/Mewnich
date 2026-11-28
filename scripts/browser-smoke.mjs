@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createDemoServer } from './serve-demo.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const fixture = await readFile(
-  new URL('../tests/fixtures/news.html', import.meta.url),
-);
-const server = createServer((_request, response) => {
-  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  response.end(fixture);
-});
+const server = createDemoServer();
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const profile = await mkdtemp(join(tmpdir(), 'mewnich-browser-test-'));
@@ -42,6 +36,37 @@ try {
     context.serviceWorkers()[0] ??
     (await context.waitForEvent('serviceworker'));
   const extensionId = new URL(worker.url()).host;
+  // Feed requests stay entirely inside this test. Model asset fetches still
+  // use the real extension origin and the real bundled WASM runtime.
+  await worker.evaluate(() => {
+    const originalFetch = globalThis.fetch;
+    globalThis.__mewnichFeedRequests = [];
+    globalThis.__mewnichFeedsOffline = false;
+    globalThis.fetch = async (input, options) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (
+        url === 'https://www.goodnewsnetwork.org/feed/' ||
+        url === 'https://www.positive.news/feed/'
+      ) {
+        globalThis.__mewnichFeedRequests.push({
+          url,
+          credentials: options?.credentials,
+          referrerPolicy: options?.referrerPolicy,
+          body: options?.body,
+        });
+        if (globalThis.__mewnichFeedsOffline)
+          throw new Error('Test feed offline');
+        return new Response(
+          `<rss><channel>
+          <item><title>Community volunteers open a new garden</title><link>https://www.positive.news/test-garden/</link><description>Neighbours plant flowers together.</description></item>
+          <item><title>Three killed in a shooting near community garden</title><link>https://www.positive.news/test-harm/</link><description>Police investigate.</description></item>
+        </channel></rss>`,
+          { headers: { 'Content-Type': 'application/rss+xml' } },
+        );
+      }
+      return originalFetch(input, options);
+    };
+  });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(origin);
@@ -69,6 +94,14 @@ try {
   assert.equal(initial.flaggedPassages, 3);
   assert.equal(initial.reviewPassages, 2);
   assert.equal(await page.locator('img').count(), 0);
+  await page.locator('[data-mewnich-runner-host] iframe').waitFor();
+  await page
+    .frameLocator('[data-mewnich-good-news-host] iframe')
+    .locator('#story-link')
+    .filter({ hasText: 'Community volunteers' })
+    .waitFor();
+  assert.equal((await getSnapshot()).replacedImages, 0);
+  assert.equal(await page.locator('[data-mewnich-widget]').count(), 2);
 
   const popup = await context.newPage();
   await popup.setViewportSize({ width: 360, height: 600 });
@@ -245,6 +278,154 @@ try {
     0,
   );
 
+  // The image fixture uses real classifier decisions, including a responsive
+  // picture, recovery, German harm, and an unconfirmed report.
+  await page.goto(`${origin}/images`);
+  await page.bringToFront();
+  await waitForMode('rules');
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#negative img')
+      .getAttribute('src')
+      .startsWith('data:image/svg+xml'),
+  );
+  await expectCount(2);
+  assert.equal((await getSnapshot()).replacedImages, 2);
+  assert.equal(
+    await page.locator('#negative source').getAttribute('srcset'),
+    null,
+  );
+  assert.equal(
+    await page.locator('#recovery img').getAttribute('src'),
+    '/photo.svg?recovery',
+  );
+  assert.equal(
+    await page.locator('#uncertain img').getAttribute('src'),
+    '/photo.svg?uncertain',
+  );
+  assert.equal((await getSnapshot()).highlights, false);
+
+  await page.evaluate(() => {
+    document
+      .querySelector('#negative img')
+      .setAttribute('src', '/photo.svg?lazy');
+    document
+      .querySelector('#negative source')
+      .setAttribute('srcset', '/photo.svg?lazy-responsive');
+  });
+  await page.waitForFunction(() =>
+    document
+      .querySelector('#negative img')
+      .getAttribute('src')
+      .startsWith('data:image/svg+xml'),
+  );
+  await popup.evaluate(() => document.querySelector('#enabled').click());
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#negative img').getAttribute('src') ===
+      '/photo.svg?lazy',
+  );
+  assert.equal(
+    await page.locator('#negative source').getAttribute('srcset'),
+    '/photo.svg?lazy-responsive',
+  );
+  assert.equal(await page.locator('[data-mewnich-widget]').count(), 0);
+  const feedCount = await worker.evaluate(
+    () => globalThis.__mewnichFeedRequests.length,
+  );
+  const paused = await popup.evaluate(() =>
+    chrome.runtime.sendMessage({
+      type: 'mewnich:get-good-news',
+      forceRefresh: true,
+    }),
+  );
+  assert.equal(paused.stories.length, 0);
+  assert.equal(
+    await worker.evaluate(() => globalThis.__mewnichFeedRequests.length),
+    feedCount,
+  );
+
+  await popup.evaluate(() => document.querySelector('#enabled').click());
+  await expectCount(2);
+  await page.locator('[data-mewnich-runner-host] iframe').waitFor();
+  const gameHost = page.locator('[data-mewnich-runner-host]');
+  assert.equal(
+    await page
+      .frameLocator('[data-mewnich-runner-host] iframe')
+      .locator('#sound-toggle')
+      .getAttribute('aria-pressed'),
+    'false',
+  );
+  await gameHost
+    .getByRole('button', { name: 'Minimize Munich Cat Runner' })
+    .click();
+  assert.equal(await gameHost.locator('iframe').isVisible(), false);
+  await gameHost
+    .getByRole('button', { name: 'Expand Munich Cat Runner' })
+    .click();
+  assert.equal(await gameHost.locator('iframe').isVisible(), true);
+  await popup.evaluate(() => document.querySelector('#show-mini-game').click());
+  await page.waitForFunction(
+    () => !document.querySelector('[data-mewnich-runner-host]'),
+  );
+  const newsFrame = page.frameLocator('[data-mewnich-good-news-host] iframe');
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'Community volunteers' })
+    .waitFor();
+  await worker.evaluate(() => {
+    globalThis.__mewnichFeedsOffline = true;
+  });
+  await newsFrame.locator('#refresh-btn').click();
+  await newsFrame
+    .locator('#story-source')
+    .filter({ hasText: 'Cached' })
+    .waitFor();
+  await worker.evaluate(() => chrome.storage.local.remove('goodNewsCache'));
+  await newsFrame.locator('#refresh-btn').click();
+  await newsFrame
+    .locator('#story-link')
+    .filter({ hasText: 'unavailable' })
+    .waitFor();
+  assert.equal(
+    await newsFrame.locator('#story-link').getAttribute('href'),
+    null,
+  );
+  await popup.evaluate(() => document.querySelector('#show-good-news').click());
+  await page.waitForFunction(
+    () => !document.querySelector('[data-mewnich-good-news-host]'),
+  );
+  assert.equal((await getSnapshot()).replacedImages, 2);
+
+  // A fresh positive decision restores its image while another bad article
+  // stays replaced. Image replacement does not depend on highlight controls.
+  await page.evaluate(() => {
+    document.querySelector('#negative h2').textContent =
+      'Volunteers open a community garden';
+  });
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#negative img').getAttribute('src') ===
+      '/photo.svg?lazy',
+  );
+  await expectCount(1);
+  assert.equal((await getSnapshot()).replacedImages, 1);
+  const requests = await worker.evaluate(
+    () => globalThis.__mewnichFeedRequests,
+  );
+  assert.ok(requests.length >= 4);
+  assert.ok(
+    requests.every(
+      (request) =>
+        request.credentials === 'omit' &&
+        request.referrerPolicy === 'no-referrer' &&
+        request.body === undefined,
+    ),
+  );
+  console.log(
+    'Image/widget checks passed: responsive images, independent highlights, latest-source restoration, toggles, real feed rendering, cached/offline states, and paused requests.',
+  );
+
   if (process.env.SCREENSHOT_PATH)
     await popup.screenshot({
       path: process.env.SCREENSHOT_PATH,
@@ -253,7 +434,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
   console.log(
-    'Browser checks passed: rules, real model inference, German paraphrase, CNN browser/Node agreement, switching, highlights, live updates, pause/resume, no external requests.',
+    'Browser checks passed: both detectors, real model inference, images, widgets, offline feeds, and no external requests.',
   );
 } finally {
   await context?.close();

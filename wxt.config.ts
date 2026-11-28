@@ -72,8 +72,18 @@ export default defineConfig({
     name: 'Mewnich',
     description: 'Local English and German news detection for calmer browsing.',
     permissions: ['storage'],
+    host_permissions: [
+      'https://www.goodnewsnetwork.org/*',
+      'https://www.positive.news/*',
+    ],
+    web_accessible_resources: [
+      {
+        resources: ['cat-runner.html', 'good-news.html'],
+        matches: ['http://*/*', 'https://*/*'],
+      },
+    ],
     content_security_policy: {
-      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self'" : ''}`,
+      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self' https://www.goodnewsnetwork.org https://www.positive.news" : ''}`,
     },
     action: {
       default_title: 'Mewnich',

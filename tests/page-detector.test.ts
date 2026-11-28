@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 import { createPageDetector, scanPageText } from '../utils/page-detector.ts';
 import { extractPageText } from '../utils/text-extraction.ts';
 import { maxTextLength } from '../shared/classification.ts';
+import {
+  createImageReplacement,
+  catImage,
+} from '../utils/image-replacement.ts';
 
 function page(context: TestContext, markup: string) {
   const dom = new JSDOM(
@@ -409,8 +413,10 @@ test('a late model response cannot restore results after pause', async (t) => {
   const document = page(t, '<p>A fatal crash.</p>');
   let release: () => void = () => {};
   let requestSignal: AbortSignal | undefined;
+  const publishedFlags: number[] = [];
   const detector = createPageDetector(document, {
     mode: 'model',
+    onResults: (matches) => publishedFlags.push(matches.length),
     classifyBatch: (inputs, signal) => {
       requestSignal = signal;
       return new Promise((resolve) => {
@@ -429,6 +435,7 @@ test('a late model response cannot restore results after pause', async (t) => {
   release();
   await Promise.resolve();
   assert.equal(detector.getSnapshot().flaggedPassages, 0);
+  assert.ok(publishedFlags.every((count) => count === 0));
   assert.equal(
     document.querySelectorAll('[data-mewnich-distressing]').length,
     0,
@@ -464,8 +471,10 @@ for (const action of ['edit', 'dispose'] as const) {
       let finish: () => void = () => {};
       let signal: AbortSignal | undefined;
       let firstRequest = true;
+      const publishedFlags: number[] = [];
       const detector = createPageDetector(document, {
         mode: 'model',
+        onResults: (matches) => publishedFlags.push(matches.length),
         classifyBatch: (inputs, currentSignal) => {
           if (!firstRequest)
             return Promise.resolve(
@@ -501,6 +510,7 @@ for (const action of ['edit', 'dispose'] as const) {
       await Promise.resolve();
       assert.equal(detector.getSnapshot().error, undefined);
       assert.equal(detector.getSnapshot().flaggedPassages, 0);
+      assert.ok(publishedFlags.every((count) => count === 0));
       if (action === 'edit') {
         assert.equal(detector.getSnapshot().scanning, false);
         assert.equal(detector.getSnapshot().scannedPassages, 1);
@@ -562,4 +572,134 @@ test('repeated boilerplate does not exhaust the unique passage limit', (t) => {
   const extracted = extractPageText(document);
   assert.equal(extracted.limited, false);
   assert.equal(extracted.units.length, 2);
+});
+
+test('confirmed flags replace their own responsive images independently of highlights', (t) => {
+  const document = page(
+    t,
+    `<section>
+    <article id="bad"><picture><source srcset="large.jpg"><img src="original.jpg" srcset="small.jpg 1x" alt="Original" style="width: 100%"></picture><h2>Three killed in a shooting.</h2><p>Police investigate.</p></article>
+    <article id="good"><img src="recovery.jpg"><h2>Cancer patient celebrates recovery.</h2><p>She returns home.</p></article>
+    <article id="review"><img src="uncertain.jpg"><h2>Reports of an explosion remain unverified.</h2></article>
+  </section>`,
+  );
+  const replacement = createImageReplacement(document);
+  const detector = createPageDetector(document, {
+    onResults: (matches) =>
+      replacement.setMatches(matches.map((match) => match.elements)),
+  });
+  t.after(() => {
+    detector.dispose();
+    replacement.dispose();
+  });
+  detector.setEnabled(true);
+  const image = document.querySelector<HTMLImageElement>('#bad img')!;
+  assert.equal(image.src, catImage);
+  assert.equal(replacement.count, 1);
+  assert.equal(
+    document.querySelector('#bad source')!.getAttribute('srcset'),
+    null,
+  );
+  assert.equal(
+    document.querySelector('#good img')!.getAttribute('src'),
+    'recovery.jpg',
+  );
+  assert.equal(
+    document.querySelector('#review img')!.getAttribute('src'),
+    'uncertain.jpg',
+  );
+  assert.equal(detector.highlights, false);
+  detector.setEnabled(false);
+  assert.equal(image.getAttribute('src'), 'original.jpg');
+  assert.equal(image.getAttribute('srcset'), 'small.jpg 1x');
+  assert.equal(image.getAttribute('alt'), 'Original');
+  assert.equal(image.getAttribute('style'), 'width: 100%');
+  assert.equal(
+    document.querySelector('#bad source')!.getAttribute('srcset'),
+    'large.jpg',
+  );
+});
+
+test('removed and reinserted images retain their actual originals', async (t) => {
+  const document = page(
+    t,
+    '<article><img src="original.jpg"><h2>A fatal crash.</h2></article>',
+  );
+  const replacement = createImageReplacement(document);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('h2')!]]);
+  const image = document.querySelector('img')!;
+  image.remove();
+  await Promise.resolve();
+  assert.equal(image.getAttribute('src'), 'original.jpg');
+  assert.equal(replacement.count, 0);
+  document.querySelector('article')!.prepend(image);
+  await Promise.resolve();
+  assert.equal(image.getAttribute('src'), catImage);
+  replacement.dispose();
+  assert.equal(image.getAttribute('src'), 'original.jpg');
+});
+
+test('lazy-loaded image and picture updates are restored to the latest site values', async (t) => {
+  const document = page(
+    t,
+    '<article><picture><source srcset="first-large.jpg"><img src="first.jpg"></picture><h2>A fatal crash.</h2></article>',
+  );
+  const replacement = createImageReplacement(document);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('h2')!]]);
+  const image = document.querySelector('img')!;
+  const source = document.querySelector('source')!;
+  image.setAttribute('src', 'second.jpg');
+  image.setAttribute('srcset', 'second-small.jpg 1x');
+  source.setAttribute('srcset', 'second-large.jpg');
+  await Promise.resolve();
+  assert.equal(image.getAttribute('src'), catImage);
+  assert.equal(source.getAttribute('srcset'), null);
+  replacement.setMatches([]);
+  assert.equal(image.getAttribute('src'), 'second.jpg');
+  assert.equal(image.getAttribute('srcset'), 'second-small.jpg 1x');
+  assert.equal(source.getAttribute('srcset'), 'second-large.jpg');
+});
+
+test('ambiguous containers and navigation images are never borrowed for a flagged paragraph', (t) => {
+  const document = page(
+    t,
+    '<nav><img src="logo.jpg"></nav><section><p>A fatal crash.</p><div><h2>Other story</h2><img src="other.jpg"></div><div><h2>Another story</h2></div></section>',
+  );
+  const replacement = createImageReplacement(document);
+  t.after(() => replacement.dispose());
+  replacement.setMatches([[document.querySelector('p')!]]);
+  assert.equal(replacement.count, 0);
+  assert.equal(
+    document.querySelector('nav img')!.getAttribute('src'),
+    'logo.jpg',
+  );
+  assert.equal(
+    document.querySelector('section img')!.getAttribute('src'),
+    'other.jpg',
+  );
+});
+
+test('inserting and changing extension widgets never restarts a page scan', async (t) => {
+  const document = page(t, '<p>A fatal crash.</p>');
+  let completions = 0;
+  const detector = createPageDetector(document, {
+    onResults: () => {
+      completions++;
+    },
+  });
+  t.after(() => detector.dispose());
+  detector.setEnabled(true);
+  const widget = document.createElement('div');
+  widget.setAttribute('data-mewnich-widget', 'true');
+  widget.textContent = 'Three killed in another shooting.';
+  document.body.append(widget);
+  await Promise.resolve();
+  widget.textContent = 'Cancer and war';
+  widget.style.top = '10px';
+  await Promise.resolve();
+  assert.equal(detector.getSnapshot().flaggedPassages, 1);
+  assert.equal(detector.getSnapshot().scannedPassages, 1);
+  assert.equal(completions, 1);
 });

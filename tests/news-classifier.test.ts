@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assessText } from '../utils/news-classifier.ts';
 import { evaluationCases } from '../evaluation/cases.ts';
+import {
+  parseFeedXml,
+  selectGoodNews,
+  isGoodNewsPayload,
+} from '../utils/good-news.ts';
 
 const distressing = [
   ['Three killed in city centre shooting.', 'en'],
@@ -15,6 +20,60 @@ const distressing = [
   ['Police investigate an attack that left two people injured.', 'en'],
   ['No one was injured in the bombing.', 'en'],
 ];
+
+test('RSS parsing decodes titles, strips markup, and rejects unsafe article links', () => {
+  const rows = parseFeedXml(
+    `<rss><channel>
+    <item><title><![CDATA[Community gardens &amp; wildlife &#x1F331;]]></title><link>https://example.org/garden</link><description><![CDATA[<p>Neighbours plant a garden.</p>]]></description></item>
+    <item><title>Unsafe</title><link>javascript:alert(1)</link></item>
+  </channel></rss>`,
+    'Test Feed',
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.title, 'Community gardens & wildlife 🌱');
+  assert.equal(rows[0]!.summary, 'Neighbours plant a garden.');
+});
+
+test('Atom parsing selects the article rather than its self/feed link', () => {
+  const rows = parseFeedXml(
+    `<feed><entry><title>Community solar project opens</title><link rel="self" href="https://example.org/api/entry"/><link href="https://example.org/article" rel="alternate"/><summary>Volunteers celebrate.</summary></entry></feed>`,
+    'Atom',
+  );
+  assert.equal(rows[0]!.url, 'https://example.org/article');
+});
+
+test('good-news selection shares context rules and does not treat every neutral story as uplifting', () => {
+  const rows = parseFeedXml(
+    `<rss>
+    <item><title>Family reunited after the war</title><link>https://example.org/reunion</link><description>The community celebrates.</description></item>
+    <item><title>Three killed near community garden</title><link>https://example.org/harm</link></item>
+    <item><title>Reports of an explosion remain unverified</title><link>https://example.org/review</link></item>
+    <item><title>Quarterly meeting dates published</title><link>https://example.org/neutral</link></item>
+  </rss>`,
+    'Test',
+  );
+  const selected = selectGoodNews(rows);
+  assert.deepEqual(
+    selected.stories.map((story) => story.url),
+    ['https://example.org/reunion'],
+  );
+  const payload = { ...selected, fetchedAt: Date.now() };
+  assert.equal(isGoodNewsPayload(payload), true);
+  assert.equal(
+    isGoodNewsPayload({
+      ...payload,
+      stories: [{ ...selected.stories[0], url: 'javascript:alert(1)' }],
+    }),
+    false,
+  );
+  assert.equal(
+    isGoodNewsPayload({
+      ...payload,
+      stories: [{ ...selected.stories[0], origin: 'curated' }],
+    }),
+    false,
+  );
+});
 
 for (const [text, language] of distressing) {
   test(`flags: ${text}`, () => {

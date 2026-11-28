@@ -5,7 +5,7 @@ const blockSelector =
 const headingSelector =
   'h1,h2,h3,h4,h5,h6,[role="heading"],[itemprop="headline"]';
 export const alwaysExcludedSelector =
-  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,nav,pre,code,[role="navigation"]';
+  'script,style,noscript,template,svg,canvas,iframe,textarea,input,select,button,nav,pre,code,[role="navigation"],[data-mewnich-widget]';
 const excludedSelector = `${alwaysExcludedSelector},[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"])`;
 const maxNodes = 20000;
 const maxPassages = 1500;

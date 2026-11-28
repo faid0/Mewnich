@@ -27,6 +27,8 @@ interface DetectorOptions {
   mode?: DetectorMode;
   classify?: Classifier;
   classifyBatch?: BatchClassifier;
+  // Full DOM results stay in this tab. Popup snippets are deliberately bounded.
+  onResults?: (matches: ScanResult['matches']) => void;
 }
 
 interface ScanResult {
@@ -200,6 +202,7 @@ export function createPageDetector(
         abortCurrent = undefined;
         highlights = false;
         clearHighlights();
+        options.onResults?.([]);
       }
 
       function commit(assessments: TextAssessment[]) {
@@ -220,6 +223,7 @@ export function createPageDetector(
           scanning = false;
           abortCurrent = undefined;
           applyHighlights();
+          options.onResults?.(scan.matches);
           if (dirty) scheduleRescan();
         }
       }
@@ -242,6 +246,15 @@ export function createPageDetector(
   }
 
   function isRelevantMutation(record: MutationRecord): boolean {
+    if (
+      record.type === 'childList' &&
+      [...record.addedNodes, ...record.removedNodes].every(
+        (node) =>
+          node.nodeType === 1 &&
+          (node as Element).matches('[data-mewnich-widget],img,picture,source'),
+      )
+    )
+      return false;
     const element =
       record.target.nodeType === 1
         ? (record.target as Element)
@@ -264,6 +277,7 @@ export function createPageDetector(
     if (!styleOnly) {
       cancelScan();
       clearHighlights();
+      options.onResults?.([]);
     }
     // Throttle from the first mutation so busy pages still get regular scans.
     scheduleRescan();
@@ -313,6 +327,7 @@ export function createPageDetector(
         highlights = false;
         clearHighlights();
         cache.clear();
+        options.onResults?.([]);
       }
     },
     setHighlights(value: boolean) {
@@ -321,7 +336,7 @@ export function createPageDetector(
     },
     rescan,
     getSnapshot(): DetectionSnapshot {
-      if (dirty) rescan();
+      if (dirty && !scanning) rescan();
       return {
         enabled: isEnabled,
         mode,
@@ -348,6 +363,7 @@ export function createPageDetector(
       clearHighlights();
       cache.clear();
       scan = emptyScan();
+      options.onResults?.([]);
     },
   };
 }
