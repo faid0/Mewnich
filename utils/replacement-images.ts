@@ -10,6 +10,14 @@ export const replacementImages = [
     alt: 'A white cat relaxing on a bench',
   },
   { path: '/replacements/cat-curious.jpg', alt: 'A curious cat' },
+  {
+    path: '/replacements/cat-trachtenhut.jpg',
+    alt: 'A cheerful cat wearing a Bavarian Trachtenhut',
+  },
+  {
+    path: '/replacements/cat-buff.jpg',
+    alt: 'A buff orange cat sitting at a counter',
+  },
   { path: '/replacements/isar.jpg', alt: 'The Isar river in Munich' },
   {
     path: '/replacements/neuschwanstein.jpg',

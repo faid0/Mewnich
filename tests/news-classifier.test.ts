@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { assessText } from '../utils/news-classifier.ts';
 import { evaluationCases } from '../evaluation/cases.ts';
 import {
+  DAILY_GOOD_NEWS_LIMIT,
+  getLocalDayKey,
+  isDailyCacheFresh,
   parseFeedXml,
   selectGoodNews,
   isGoodNewsPayload,
@@ -73,6 +76,73 @@ test('good-news selection shares context rules and does not treat every neutral 
     }),
     false,
   );
+});
+
+test('prioritizes Munich good news first and fills remaining daily slots from Bayern', () => {
+  const munichItems = parseFeedXml(
+    `<rss><channel>
+      <item><title>Neuer Park an der Isar in München eröffnet</title><link>https://example.org/m1</link><description>Mehr Natur und Freude für Familien.</description></item>
+      <item><title>Schwerer Unfall in München</title><link>https://example.org/m-bad</link><description>Drei Menschen verletzt.</description></item>
+    </channel></rss>`,
+    'SZ München',
+    { region: 'munich', language: 'de' },
+  );
+  const bayernItems = parseFeedXml(
+    `<rss><channel>
+      <item><title>Konzert und Kulturfest am Chiemsee in Bayern</title><link>https://example.org/b1</link><description>Großer Erfolg für das Ehrenamt in Oberbayern.</description></item>
+      <item><title>Neues Solarprojekt in Berlin gestartet</title><link>https://example.org/other</link><description>Erneuerbare Energie wächst.</description></item>
+    </channel></rss>`,
+    'BR24 Bayern',
+    { region: 'bayern', language: 'de', requireRegionalMention: true },
+  );
+
+  // BR24 item about Berlin is skipped by requireRegionalMention
+  assert.equal(bayernItems.length, 1);
+
+  const selected = selectGoodNews([...bayernItems, ...munichItems], 10);
+  assert.deepEqual(
+    selected.stories.map((s) => s.url),
+    ['https://example.org/m1', 'https://example.org/b1'],
+  );
+  assert.equal(selected.stories[0]?.region, 'munich');
+  assert.equal(selected.stories[1]?.region, 'bayern');
+});
+
+test('collects up to 10 good-news stories per day and validates same-day cache freshness', () => {
+  const itemsXml = Array.from(
+    { length: 14 },
+    (_, index) =>
+      `<item><title>Community solar park milestone #${index + 1}</title><link>https://example.org/story-${index + 1}</link><description>Clean energy grows in the park.</description></item>`,
+  ).join('');
+  const parsed = parseFeedXml(
+    `<rss><channel>${itemsXml}</channel></rss>`,
+    'Daily',
+  );
+  assert.equal(parsed.length, 14);
+
+  const selected = selectGoodNews(parsed);
+  assert.equal(selected.stories.length, DAILY_GOOD_NEWS_LIMIT);
+  assert.equal(DAILY_GOOD_NEWS_LIMIT, 10);
+
+  const morning = new Date(2026, 10, 28, 9, 0, 0).getTime();
+  const afternoon = new Date(2026, 10, 28, 17, 30, 0).getTime();
+  const nextMorning = new Date(2026, 10, 29, 8, 0, 0).getTime();
+
+  const dailyPayload = {
+    ...selected,
+    fetchedAt: morning,
+    dayKey: getLocalDayKey(morning),
+    startIndex: 2,
+  };
+  assert.equal(isGoodNewsPayload(dailyPayload), true);
+  assert.equal(isDailyCacheFresh(dailyPayload, afternoon), true);
+  assert.equal(isDailyCacheFresh(dailyPayload, nextMorning), false);
+
+  const oversized = {
+    ...dailyPayload,
+    stories: [...dailyPayload.stories, dailyPayload.stories[0]!],
+  };
+  assert.equal(isGoodNewsPayload(oversized), false);
 });
 
 for (const [text, language] of distressing) {

@@ -73,8 +73,11 @@ export default defineConfig({
     description: 'Local English and German news detection for calmer browsing.',
     permissions: ['storage'],
     host_permissions: [
-      'https://www.goodnewsnetwork.org/*',
-      'https://www.positive.news/*',
+      'https://rss.sueddeutsche.de/*',
+      'https://www.abendzeitung-muenchen.de/*',
+      'https://www.tz.de/*',
+      'https://www.merkur.de/*',
+      'https://feeds.br24.de/*',
     ],
     web_accessible_resources: [
       {
@@ -83,7 +86,7 @@ export default defineConfig({
       },
     ],
     content_security_policy: {
-      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self' https://www.goodnewsnetwork.org https://www.positive.news" : ''}`,
+      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self' https://rss.sueddeutsche.de https://www.abendzeitung-muenchen.de https://www.tz.de https://www.merkur.de https://feeds.br24.de" : ''}`,
     },
     action: {
       default_title: 'Mewnich',
