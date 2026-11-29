@@ -40,8 +40,12 @@ h1 {
   font-size: 22px;
   letter-spacing: -0.04em;
 }
-.main-toggle {
+.language-menu {
   margin-left: auto;
+}
+.language-menu select {
+  width: auto;
+  padding: 5px 6px;
 }
 .status {
   margin: 10px 0 20px;

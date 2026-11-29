@@ -20,6 +20,12 @@ export const detectorMode = storage.defineItem<DetectorMode>(
   },
 );
 
+// Popup language. Null means "follow the browser language".
+export const popupLanguage = storage.defineItem<'en' | 'de' | null>(
+  'local:popupLanguage',
+  { fallback: null },
+);
+
 export const showGoodNews = storage.defineItem<boolean>('local:showGoodNews', {
   fallback: true,
 });

@@ -13,9 +13,20 @@ import {
   showGoodNews,
   showMiniGame,
   replaceImages,
+  popupLanguage,
 } from '../../utils/settings';
 import { isDetectorMode, type DetectorMode } from '../../shared/model-messages';
 import encoder from '../../model/encoder.json';
+import {
+  categoryLabelsDe,
+  defaultLanguage,
+  framingLabelsDe,
+  isLanguage,
+  messages,
+  translateDetectorText,
+  type Language,
+  type StaticKey,
+} from './i18n';
 import './style.css';
 
 const toggle = document.querySelector<HTMLInputElement>('#enabled')!;
@@ -43,14 +54,46 @@ const imagesToggle =
   document.querySelector<HTMLInputElement>('#replace-images')!;
 const imageSummary =
   document.querySelector<HTMLParagraphElement>('#image-summary')!;
+const languageSelect = document.querySelector<HTMLSelectElement>('#language')!;
 
 let savedValue = true;
 let snapshot: DetectionSnapshot | undefined;
 let requestVersion = 0;
 let lastResults = '';
 let savedMode: DetectorMode = 'rules';
-resultLimit.textContent = `Showing the first ${maxResults} matches.`;
-reviewLimit.textContent = `Showing the first ${maxReviews} passages for review.`;
+let settingsLoaded = false;
+let language: Language = defaultLanguage();
+let t = messages[language];
+
+function applyStaticText() {
+  document.documentElement.lang = language;
+  languageSelect.value = language;
+  for (const element of document.querySelectorAll<HTMLElement>('[data-i18n]'))
+    element.textContent = t[element.dataset.i18n as StaticKey];
+  for (const element of document.querySelectorAll<HTMLElement>(
+    '[data-i18n-title]',
+  ))
+    element.title = t[element.dataset.i18nTitle as StaticKey];
+  for (const element of document.querySelectorAll<HTMLElement>(
+    '[data-i18n-aria-label]',
+  ))
+    element.setAttribute(
+      'aria-label',
+      t[element.dataset.i18nAriaLabel as StaticKey],
+    );
+  resultLimit.textContent = t.resultLimit(maxResults);
+  reviewLimit.textContent = t.reviewLimit(maxReviews);
+}
+
+function setLanguage(next: Language) {
+  language = next;
+  t = messages[next];
+  applyStaticText();
+}
+
+setLanguage(language);
+status.textContent = t.loading;
+summary.textContent = t.connecting;
 
 const encoderSizeMb = Math.round(
   encoder.files.reduce((sum, file) => sum + file.bytes, 0) / 1_000_000,
@@ -64,20 +107,13 @@ function renderMode(mode: DetectorMode) {
   savedMode = mode;
   modeSelect.value = mode;
   modeDescription.textContent =
-    mode === 'model'
-      ? `~${encoderSizeMb} MB local model. Runs on this device; the first scan loads it.`
-      : 'English/German word and context patterns.';
+    mode === 'model' ? t.modeModel(encoderSizeMb) : t.modeRules;
 }
 
 function render(isEnabled: boolean) {
   savedValue = isEnabled;
   toggle.checked = isEnabled;
-  setText(
-    status,
-    isEnabled
-      ? 'On · a softer view of the news'
-      : 'Paused · original images restored',
-  );
+  setText(status, isEnabled ? t.statusOn : t.statusPaused);
 }
 
 function clearResults(message: string) {
@@ -93,14 +129,13 @@ function clearResults(message: string) {
   rescanButton.disabled = true;
   highlightButton.disabled = true;
   highlightButton.setAttribute('aria-pressed', 'false');
-  highlightButton.textContent = 'Highlight passages';
+  highlightButton.textContent = t.highlight;
 }
 
 function detectionSummary(value: DetectionSnapshot): string {
-  if (value.error) return value.error;
-  if (value.scanning) return 'Checking this page…';
-  const count = value.flaggedPassages;
-  return `${count} flagged passage${count === 1 ? '' : 's'}${value.limited ? ' · scan limited' : ''}`;
+  if (value.error) return translateDetectorText(value.error, language);
+  if (value.scanning) return t.checking;
+  return `${t.flagged(value.flaggedPassages)}${value.limited ? t.scanLimited : ''}`;
 }
 
 function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
@@ -110,13 +145,28 @@ function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
       const text = document.createElement('p');
       text.textContent = passage.text;
       const context = document.createElement('small');
-      context.textContent = `${framingLabels[passage.framing]}: ${passage.explanation}`;
+      const framing =
+        language === 'de'
+          ? framingLabelsDe[passage.framing]
+          : framingLabels[passage.framing];
+      const explanation = translateDetectorText(
+        passage.explanation,
+        language,
+        passage.framing,
+      );
+      context.textContent = `${framing}: ${explanation}`;
       item.append(text, context);
       if (passage.reasons.length) {
         const topics = document.createElement('small');
         topics.className = 'topics';
         topics.textContent = passage.reasons
-          .map((match) => `${categoryLabels[match.category]}: “${match.term}”`)
+          .map((match) => {
+            const category =
+              language === 'de'
+                ? categoryLabelsDe[match.category]
+                : categoryLabels[match.category];
+            return `${category}: “${match.term}”`;
+          })
           .join(' · ');
         item.append(topics);
       }
@@ -128,15 +178,15 @@ function renderPassages(list: HTMLOListElement, passages: DetectedPassage[]) {
 function renderDetection(value: DetectionSnapshot) {
   snapshot = value;
   if (!savedValue) {
-    clearResults('Detection is paused.');
+    clearResults(t.paused);
     return;
   }
   if (!value.enabled) {
-    clearResults('Starting detection…');
+    clearResults(t.starting);
     return;
   }
   if (value.mode !== savedMode) {
-    clearResults('Switching detection method…');
+    clearResults(t.switching);
     return;
   }
 
@@ -145,9 +195,7 @@ function renderDetection(value: DetectionSnapshot) {
   const images = value.replacedImages ?? 0;
   setText(
     imageSummary,
-    imagesToggle.checked
-      ? `${images} image${images === 1 ? '' : 's'} replaced with a calmer photo`
-      : 'Original images · replacement off',
+    imagesToggle.checked ? t.imagesReplaced(images) : t.imagesOff,
   );
   summary.classList.toggle('error', Boolean(value.error));
   rescanButton.disabled = value.scanning;
@@ -155,12 +203,12 @@ function renderDetection(value: DetectionSnapshot) {
     Boolean(value.error) || (value.flaggedPassages === 0 && !value.highlights);
   highlightButton.setAttribute('aria-pressed', String(value.highlights));
   highlightButton.textContent = value.highlights
-    ? 'Clear highlights'
-    : 'Highlight passages';
+    ? t.clearHighlights
+    : t.highlight;
   results.hidden = value.results.length === 0;
   resultLimit.hidden = value.flaggedPassages <= value.results.length;
   reviewSection.hidden = value.reviewPassages === 0;
-  reviewSummary.textContent = `${value.reviewPassages} mixed or uncertain passage${value.reviewPassages === 1 ? '' : 's'}`;
+  reviewSummary.textContent = t.reviewCount(value.reviewPassages);
   reviewLimit.hidden = value.reviewPassages <= value.reviews.length;
 
   const serialized = JSON.stringify([value.results, value.reviews]);
@@ -175,7 +223,7 @@ async function requestDetection(
 ) {
   const version = ++requestVersion;
   if (!savedValue) {
-    clearResults('Detection is paused.');
+    clearResults(t.paused);
     return;
   }
   try {
@@ -193,20 +241,24 @@ async function requestDetection(
   } catch {
     if (version === requestVersion) {
       snapshot = undefined;
-      clearResults('Open or refresh a web page to begin.');
+      clearResults(t.openPage);
     }
   }
 }
 
 async function loadSettings() {
   try {
-    const [isEnabled, mode, news, game, images] = await Promise.all([
-      enabled.getValue(),
-      detectorMode.getValue(),
-      showGoodNews.getValue(),
-      showMiniGame.getValue(),
-      replaceImages.getValue(),
-    ]);
+    const [isEnabled, mode, news, game, images, savedLanguage] =
+      await Promise.all([
+        enabled.getValue(),
+        detectorMode.getValue(),
+        showGoodNews.getValue(),
+        showMiniGame.getValue(),
+        replaceImages.getValue(),
+        popupLanguage.getValue(),
+      ]);
+    if (isLanguage(savedLanguage)) setLanguage(savedLanguage);
+    languageSelect.disabled = false;
     render(isEnabled);
     renderMode(isDetectorMode(mode) ? mode : 'rules');
     toggle.disabled = false;
@@ -215,10 +267,11 @@ async function loadSettings() {
     gameToggle.checked = game;
     imagesToggle.checked = images;
     newsToggle.disabled = gameToggle.disabled = imagesToggle.disabled = false;
+    settingsLoaded = true;
     await requestDetection();
   } catch (error) {
-    status.textContent = 'Could not load settings. Try reopening Mewnich.';
-    clearResults('Page detection is unavailable.');
+    status.textContent = t.loadFailed;
+    clearResults(t.unavailable);
     console.error('[Mewnich] Could not load settings.', error);
   }
 }
@@ -226,7 +279,7 @@ async function loadSettings() {
 toggle.addEventListener('change', async () => {
   const nextValue = toggle.checked;
   toggle.disabled = true;
-  status.textContent = 'Saving…';
+  status.textContent = t.saving;
 
   try {
     await enabled.setValue(nextValue);
@@ -234,7 +287,7 @@ toggle.addEventListener('change', async () => {
     await requestDetection();
   } catch (error) {
     toggle.checked = savedValue;
-    status.textContent = 'Could not save. Please try again.';
+    status.textContent = t.saveFailed;
     console.error('[Mewnich] Could not save settings.', error);
   } finally {
     toggle.disabled = false;
@@ -245,15 +298,14 @@ modeSelect.addEventListener('change', async () => {
   const nextMode = modeSelect.value;
   if (!isDetectorMode(nextMode)) return;
   modeSelect.disabled = true;
-  clearResults('Switching detection method…');
+  clearResults(t.switching);
   try {
     await detectorMode.setValue(nextMode);
     renderMode(nextMode);
     await requestDetection();
   } catch {
     modeSelect.value = savedMode;
-    summary.textContent =
-      'Could not change detection method. Please try again.';
+    summary.textContent = t.modeFailed;
   } finally {
     modeSelect.disabled = false;
   }
@@ -285,12 +337,31 @@ for (const [input, setting] of [
       await requestDetection();
     } catch {
       input.checked = previous;
-      setText(status, 'Could not save. Please try again.');
+      setText(status, t.saveFailed);
     } finally {
       input.disabled = false;
     }
   });
 }
+
+languageSelect.addEventListener('change', async () => {
+  const next = languageSelect.value;
+  if (!isLanguage(next)) return;
+  const previous = language;
+  setLanguage(next);
+  if (settingsLoaded) {
+    render(savedValue);
+    renderMode(savedMode);
+    lastResults = '';
+    void requestDetection();
+  }
+  try {
+    await popupLanguage.setValue(next);
+  } catch {
+    setLanguage(previous);
+    setText(status, t.saveFailed);
+  }
+});
 
 window.setInterval(() => {
   if (!toggle.disabled && !modeSelect.disabled && savedValue)

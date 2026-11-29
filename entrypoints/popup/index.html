@@ -10,42 +10,63 @@
       <header>
         <span class="mark" aria-hidden="true">m.</span>
         <h1>Mewnich</h1>
-        <label class="main-toggle" title="Enable Mewnich">
-          <span class="sr-only">Enable Mewnich</span>
+        <label class="language-menu">
+          <span class="sr-only" data-i18n="language">Language</span>
+          <select id="language" disabled>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
+        <label
+          class="main-toggle"
+          title="Enable Mewnich"
+          data-i18n-title="enable"
+        >
+          <span class="sr-only" data-i18n="enable">Enable Mewnich</span>
           <input id="enabled" type="checkbox" role="switch" disabled />
         </label>
       </header>
       <p id="status" class="status" role="status">Loading settings…</p>
 
-      <section class="page-summary" aria-label="On this page">
-        <p class="eyebrow">On this page</p>
+      <section
+        class="page-summary"
+        aria-label="On this page"
+        data-i18n-aria-label="onThisPage"
+      >
+        <p class="eyebrow" data-i18n="onThisPage">On this page</p>
         <p id="detection-summary" class="summary" role="status">Connecting…</p>
         <p id="image-summary" class="hint" hidden></p>
       </section>
 
       <details id="findings-section">
-        <summary>Detection details</summary>
+        <summary data-i18n="detectionDetails">Detection details</summary>
         <div class="detail-body">
           <div class="actions">
             <button id="highlight" type="button" aria-pressed="false" disabled>
               Highlight passages
             </button>
-            <button id="rescan" type="button" disabled>Rescan</button>
+            <button id="rescan" type="button" disabled data-i18n="rescan">
+              Rescan
+            </button>
           </div>
           <ol
             id="results"
             class="results"
             aria-label="Flagged passages"
+            data-i18n-aria-label="flaggedList"
             hidden
           ></ol>
           <p id="result-limit" class="hint" hidden></p>
           <details id="review-section" class="review-section" hidden>
             <summary id="review-summary">Mixed or uncertain passages</summary>
-            <p class="hint">These keep their original images.</p>
+            <p class="hint" data-i18n="reviewHint">
+              These keep their original images.
+            </p>
             <ol
               id="reviews"
               class="results reviews"
               aria-label="Mixed or uncertain passages"
+              data-i18n-aria-label="reviewTitle"
             ></ol>
             <p id="review-limit" class="hint" hidden></p>
           </details>
@@ -53,35 +74,43 @@
       </details>
 
       <details id="preferences">
-        <summary>Preferences</summary>
+        <summary data-i18n="preferences">Preferences</summary>
         <div class="detail-body settings">
           <label class="toggle-row image-option" for="replace-images">
             <span>
-              Replace article images
-              <small>Cats &amp; Munich scenery</small>
+              <span data-i18n="replaceImages">Replace article images</span>
+              <small data-i18n="replaceImagesHint"
+                >Cats &amp; Munich scenery</small
+              >
             </span>
             <input id="replace-images" type="checkbox" role="switch" disabled />
           </label>
           <label class="toggle-row" for="show-good-news">
-            <span>Good news with Homer</span>
+            <span data-i18n="goodNews">Good news with Homer</span>
             <input id="show-good-news" type="checkbox" role="switch" disabled />
           </label>
           <label class="toggle-row" for="show-mini-game">
-            <span>Cat Runner</span>
+            <span data-i18n="catRunner">Cat Runner</span>
             <input id="show-mini-game" type="checkbox" role="switch" disabled />
           </label>
-          <p class="hint">Appear while flagged text is on screen.</p>
+          <p class="hint" data-i18n="widgetsHint">
+            Appear while flagged text is on screen.
+          </p>
           <label class="mode-row" for="detector-mode">
-            Detection method
+            <span data-i18n="detectionMethod">Detection method</span>
             <select id="detector-mode" disabled>
-              <option value="rules">Rules</option>
-              <option value="model">Small model (experimental)</option>
+              <option value="rules" data-i18n="rules">Rules</option>
+              <option value="model" data-i18n="model">
+                Small model (experimental)
+              </option>
             </select>
           </label>
           <p id="mode-description" class="hint"></p>
         </div>
       </details>
-      <p class="note">Private, local detection. It can miss context.</p>
+      <p class="note" data-i18n="note">
+        Private, local detection. It can miss context.
+      </p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>
