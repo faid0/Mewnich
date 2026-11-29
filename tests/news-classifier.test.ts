@@ -4,6 +4,7 @@ import { assessText } from '../utils/news-classifier.ts';
 import { evaluationCases } from '../evaluation/cases.ts';
 import {
   GOOD_NEWS_BATCH_SIZE,
+  GOOD_NEWS_SELECTION_VERSION,
   getLocalDayKey,
   isDailyCacheFresh,
   parseFeedXml,
@@ -11,6 +12,7 @@ import {
   isGoodNewsPayload,
   goodNewsArticleKeys,
   rememberGoodNews,
+  formatSummarySentences,
 } from '../utils/good-news.ts';
 
 const distressing = [
@@ -47,13 +49,101 @@ test('Atom parsing selects the article rather than its self/feed link', () => {
   assert.equal(rows[0]!.url, 'https://example.org/article');
 });
 
+test('screening reaches good stories beyond the first 25 RSS entries and keeps a bounded feed size', () => {
+  const xml = `<rss>${Array.from({ length: 120 }, (_, index) =>
+    index === 40
+      ? `<item><title>Ein neuer Gemeinschaftsgarten in München eröffnet</title><link>https://example.org/garden</link></item>`
+      : `<item><title>Münchner Sitzungstermine ${index}</title><link>https://example.org/meeting-${index}</link></item>`,
+  ).join('')}</rss>`;
+  const rows = parseFeedXml(xml, 'Test', { language: 'de', region: 'munich' });
+  assert.equal(rows.length, 100);
+  assert.deepEqual(
+    selectGoodNews(rows).stories.map((story) => story.url),
+    ['https://example.org/garden'],
+  );
+});
+
+test('clear summary benefits count without treating vague praise, negation, crime or foreign events as good news', () => {
+  const examples = [
+    [
+      'Basteln für Familien in München',
+      'Vom 30. November bis zum 5. Dezember lädt die Stadt zum kostenlosen Weihnachtsbasteln ein. Das Material wird gestellt.',
+      true,
+    ],
+    [
+      'Neue Angebote der Bibliothek in München',
+      'Die Teilnahme am Kinder-Workshop ist kostenfrei.',
+      true,
+    ],
+    [
+      'Leitsystem erleichtert die Orientierung in Münchner Schulen',
+      'Neue Schilder helfen Kindern und Familien.',
+      true,
+    ],
+    [
+      'Kultureller Ehrenpreis für eine Münchner Filmemacherin',
+      'Die Auszeichnung würdigt ihr Werk.',
+      true,
+    ],
+    [
+      'Munich community art activities',
+      'Families can enjoy free workshops this weekend.',
+      true,
+    ],
+    [
+      'Neue Angebote der Bibliothek in München',
+      'Es gibt keine kostenlosen Workshops für Kinder.',
+      false,
+    ],
+    [
+      'Neue Angebote der Bibliothek in München',
+      'Die Veranstalter sprechen von einem großen Erfolg.',
+      false,
+    ],
+    [
+      'Drogenrazzia in München',
+      'Nebenan finden kostenlose Workshops für Familien statt.',
+      false,
+    ],
+    [
+      'Basteln für Familien in Kopenhagen',
+      'Die Stadt bietet kostenlose Workshops an.',
+      false,
+    ],
+  ] as const;
+  for (const [title, summary, expected] of examples) {
+    const selected = selectGoodNews([
+      {
+        id: 'summary-benefit',
+        source: 'Test',
+        title,
+        summary,
+        url: 'https://example.org/article',
+        origin: 'live',
+      },
+    ]);
+    assert.equal(selected.stories.length > 0, expected, title);
+  }
+});
+
+test('summary sentences keep dates and common titles together', () => {
+  assert.equal(
+    formatSummarySentences(
+      'Am 30. November eröffnet Dr. Bauer den Garten in München. Der Eintritt ist frei.',
+      1,
+      200,
+    ),
+    'Am 30. November eröffnet Dr. Bauer den Garten in München.',
+  );
+});
+
 test('good-news selection shares context rules and does not treat every neutral story as uplifting', () => {
   const rows = parseFeedXml(
     `<rss>
-    <item><title>Family reunited after the war</title><link>https://example.org/reunion</link><description>The community celebrates.</description></item>
-    <item><title>Three killed near community garden</title><link>https://example.org/harm</link></item>
-    <item><title>Reports of an explosion remain unverified</title><link>https://example.org/review</link></item>
-    <item><title>Quarterly meeting dates published</title><link>https://example.org/neutral</link></item>
+    <item><title>Family reunited in Munich after the war</title><link>https://example.org/reunion</link><description>The community celebrates.</description></item>
+    <item><title>Three killed near Munich community garden</title><link>https://example.org/harm</link></item>
+    <item><title>Reports of an explosion in Munich remain unverified</title><link>https://example.org/review</link></item>
+    <item><title>Munich quarterly meeting dates published</title><link>https://example.org/neutral</link></item>
   </rss>`,
     'Test',
   );
@@ -80,7 +170,7 @@ test('good-news selection shares context rules and does not treat every neutral 
   );
 });
 
-test('prioritizes Munich good news first and fills remaining daily slots from Bayern', () => {
+test('prioritizes Munich good news first and fills remaining batch slots from Bayern', () => {
   const munichItems = parseFeedXml(
     `<rss><channel>
       <item><title>Neuer Park an der Isar in München eröffnet</title><link>https://example.org/m1</link><description>Mehr Natur und Freude für Familien.</description></item>
@@ -91,7 +181,7 @@ test('prioritizes Munich good news first and fills remaining daily slots from Ba
   );
   const bayernItems = parseFeedXml(
     `<rss><channel>
-      <item><title>Konzert und Kulturfest am Chiemsee in Bayern</title><link>https://example.org/b1</link><description>Großer Erfolg für das Ehrenamt in Oberbayern.</description></item>
+      <item><title>Erfolg für Konzert und Kulturfest am Chiemsee in Bayern</title><link>https://example.org/b1</link><description>Großer Erfolg für das Ehrenamt in Oberbayern.</description></item>
       <item><title>Neues Solarprojekt in Berlin gestartet</title><link>https://example.org/other</link><description>Erneuerbare Energie wächst.</description></item>
     </channel></rss>`,
     'BR24 Bayern',
@@ -114,7 +204,7 @@ test('collects batches of up to 10 good-news stories and validates same-day cach
   const itemsXml = Array.from(
     { length: 14 },
     (_, index) =>
-      `<item><title>Community solar park milestone #${index + 1}</title><link>https://example.org/story-${index + 1}</link><description>Clean energy grows in the park.</description></item>`,
+      `<item><title>Munich community solar park milestone #${index + 1}</title><link>https://example.org/story-${index + 1}</link><description>Clean energy grows in the park.</description></item>`,
   ).join('');
   const parsed = parseFeedXml(
     `<rss><channel>${itemsXml}</channel></rss>`,
@@ -135,10 +225,18 @@ test('collects batches of up to 10 good-news stories and validates same-day cach
     fetchedAt: morning,
     dayKey: getLocalDayKey(morning),
     startIndex: 2,
+    selectionVersion: GOOD_NEWS_SELECTION_VERSION,
   };
   assert.equal(isGoodNewsPayload(dailyPayload), true);
   assert.equal(isDailyCacheFresh(dailyPayload, afternoon), true);
   assert.equal(isDailyCacheFresh(dailyPayload, nextMorning), false);
+  assert.equal(
+    isDailyCacheFresh(
+      { ...dailyPayload, selectionVersion: undefined },
+      afternoon,
+    ),
+    false,
+  );
 
   const oversized = {
     ...dailyPayload,
@@ -147,12 +245,233 @@ test('collects batches of up to 10 good-news stories and validates same-day cach
   assert.equal(isGoodNewsPayload(oversized), false);
 });
 
+test('good news requires an affirmative benefit and rejects crime, neutral places, and setbacks', () => {
+  const rejected = [
+    [
+      'Großeinsatz in München: Drogen, Prostitution und Potenzhonig: Polizei und Zoll kontrollieren Läden im Bahnhofsviertel',
+      '430 Beamte von Zoll und Polizei schlagen am Donnerstagabend in Friseurgeschäften, Kiosken und Shisha-Bars zu – sie finden jede Menge.',
+      'de',
+    ],
+    [
+      'Münchner Polizei feiert Erfolg nach Drogenrazzia',
+      'Die Ermittlungen dauern an.',
+      'de',
+    ],
+    [
+      'München: Aktuelle Nachrichten aus der Stadt',
+      'Neue Termine im Museum und am Marienplatz.',
+      'de',
+    ],
+    [
+      'Münchner Mietpreise steigen weiter',
+      'Neue Preise für Familien in der Nachbarschaft.',
+      'de',
+    ],
+    [
+      'Kulturfestival in München abgesagt',
+      'Die Eröffnung findet nicht statt.',
+      'de',
+    ],
+    [
+      'Keine Eröffnung des neuen Museums',
+      'Das Museum wird nicht eröffnet.',
+      'de',
+    ],
+    [
+      'Familien warten auf Hilfe',
+      'Hoffnung für Kinder in der Nachbarschaft.',
+      'de',
+    ],
+    [
+      'Luxus statt Pflege: Investor plant teures Wohnen im Preysing-Karree',
+      'Wo früher Pflege und Nachbarschaft den Alltag prägten, plant ein Investor nun Luxuswohnungen.',
+      'de',
+    ],
+    [
+      'CSU will Mobilitätspunkte als Parkplätze freigeben',
+      'Das Mobilitätsreferat widerspricht und plant keine Änderung.',
+      'de',
+    ],
+    [
+      'Großrazzia im Bahnhofsviertel: Drei Betriebe dichtgemacht',
+      'Polizei und Zoll werten den Einsatz als vollen Erfolg. Ermittler entdeckten gravierende Verstöße.',
+      'de',
+    ],
+    [
+      'Söder spricht über Münchens Oberbürgermeister',
+      'Im Theater spricht er trotz des Olympia-Erfolgs nicht von Freundschaft.',
+      'de',
+    ],
+    [
+      'Police raid near a new community garden',
+      'Officers celebrate a successful drug bust.',
+      'en',
+    ],
+    [
+      'No breakthrough in solar research',
+      'The community has no new milestone to celebrate.',
+      'en',
+    ],
+  ];
+  for (const [title, summary, language] of rejected) {
+    const stories = selectGoodNews([
+      {
+        id: 'example',
+        title: title!,
+        summary: summary!,
+        language: language as 'en' | 'de',
+        source: 'Test',
+        url: 'https://example.org/story',
+        origin: 'live',
+        region: 'munich',
+      },
+    ]).stories;
+    assert.equal(stories.length, 0, title);
+  }
+  for (const [title, summary] of [
+    [
+      'Neuer Park an der Isar eröffnet',
+      'Familien pflanzen gemeinsam Wildblumen.',
+    ],
+    [
+      'Münchner Museum eröffnet kostenlose Ausstellung',
+      'Mehr Kultur für die Nachbarschaft.',
+    ],
+    [
+      'Ehrenamtliche spenden für die Bibliothek',
+      'Die Gemeinschaft freut sich über neue Bücher.',
+    ],
+    [
+      'Forschungsteam meldet Durchbruch bei erneuerbarer Energie',
+      'Die Forschung verbessert Solarzellen.',
+    ],
+  ]) {
+    assert.equal(
+      selectGoodNews([
+        {
+          id: 'example',
+          title: title!,
+          summary: `${summary!} In München.`,
+          language: 'de',
+          source: 'Test',
+          url: 'https://example.org/story',
+          origin: 'live',
+          region: 'munich',
+        },
+      ]).stories.length,
+      1,
+      title,
+    );
+  }
+});
+
+test('batches interleave eligible publishers instead of filling from the first feed', () => {
+  const articles = ['A', 'B', 'C'].flatMap((source) =>
+    Array.from({ length: 12 }, (_, index) => ({
+      id: `${source}-${index}`,
+      source,
+      title: `Community garden opens in Munich ${source} ${index}`,
+      summary: 'Volunteers celebrate.',
+      url: `https://example.org/${source}/${index}`,
+      origin: 'live' as const,
+      region: 'munich' as const,
+      language: 'en' as const,
+    })),
+  );
+  const selected = selectGoodNews(articles).stories;
+  assert.deepEqual(
+    selected.map((story) => story.source),
+    ['A', 'B', 'C', 'A', 'B', 'C', 'A', 'B', 'C', 'A'],
+  );
+  const syndicated = articles.map((article) => ({
+    ...article,
+    title: article.title.replace(` ${article.source} `, ' '),
+    url: article.url.replace(`/${article.source}/`, '/'),
+  }));
+  const mixed = selectGoodNews(syndicated).stories;
+  assert.equal(new Set(mixed.map((story) => story.url)).size, 10);
+  assert.equal(new Set(mixed.map((story) => story.source)).size, 3);
+});
+
+test('article text must establish a Munich or Bavaria location, even with regional feed metadata', () => {
+  const xml = `<rss>
+    <item><title>Kopenhagen verbietet Werbung für klimaschädlichen Transport, Gericht stärkt Rechte queerer Menschen in Trinidad und Tobago</title><link>https://example.org/copenhagen-roundup</link><description>Gute Nachrichten für eine gute Wochenmitte.</description></item>
+    <item><title>Neuer Gemeinschaftsgarten in Kopenhagen eröffnet</title><link>https://example.org/copenhagen-garden</link></item>
+    <item><title>Neuer Solarpark in Berlin eröffnet</title><link>https://example.org/berlin</link></item>
+    <item><title>Wald in den österreichischen Alpen aufgeforstet</title><link>https://example.org/austria</link></item>
+    <item><title>Neuer Gemeinschaftsgarten eröffnet</title><link>https://example.org/unknown</link></item>
+    <item><title>Neuer Gemeinschaftsgarten in Schwabing eröffnet</title><link>https://example.org/munich</link></item>
+    <item><title>Neuer Naturpark in Regensburg eröffnet</title><link>https://example.org/bavaria</link></item>
+  </rss>`;
+  const candidates = parseFeedXml(xml, 'SZ München', {
+    language: 'de',
+    region: 'munich',
+  });
+  assert.equal(candidates[1]?.summary, '');
+  assert.equal(candidates[1]?.region, 'munich');
+  const selected = selectGoodNews(candidates);
+  assert.deepEqual(
+    selected.stories.map((story) => story.url),
+    ['https://example.org/munich', 'https://example.org/bavaria'],
+  );
+  assert.deepEqual(
+    selected.stories.map((story) => story.region),
+    ['munich', 'bayern'],
+  );
+  // Cached articles from the old fallback may retain its metadata. Neither
+  // that flag nor a forged local region can bypass the current location rule.
+  const legacy = candidates.slice(0, 5).map((candidate) => ({
+    ...candidate,
+    summary: `Uplifting story from ${candidate.source}.`,
+    curated: true,
+    region: 'munich' as const,
+  }));
+  assert.equal(selectGoodNews(legacy).stories.length, 0);
+});
+
+test('unseen articles stay within Munich and Bavaria and keep their geographic ranking', () => {
+  const candidates = [
+    ...parseFeedXml(
+      '<rss><item><title>Neuer Solarpark in Deutschland eröffnet</title><link>https://example.org/germany</link></item></rss>',
+      'Other news',
+      { language: 'de', region: 'other' },
+    ),
+    ...parseFeedXml(
+      '<rss><item><title>Ein neuer Naturpark in Bayern eröffnet</title><link>https://example.org/bayern</link></item></rss>',
+      'Bayern',
+      { language: 'de', region: 'bayern' },
+    ),
+    ...parseFeedXml(
+      '<rss><item><title>Ein neuer Naturpark in München eröffnet</title><link>https://example.org/munich</link></item></rss>',
+      'München',
+      { language: 'de', region: 'munich' },
+    ),
+  ];
+  assert.deepEqual(
+    selectGoodNews(candidates).stories.map((story) => story.region),
+    ['munich', 'bayern'],
+  );
+  const seen = new Set(goodNewsArticleKeys(candidates[2]!));
+  assert.deepEqual(
+    selectGoodNews(candidates, 10, seen).stories.map((story) => story.region),
+    ['bayern'],
+  );
+  const allRegionalRead = new Set([
+    ...goodNewsArticleKeys(candidates[1]!),
+    ...goodNewsArticleKeys(candidates[2]!),
+  ]);
+  assert.equal(
+    selectGoodNews(candidates, 10, allRegionalRead).stories.length,
+    0,
+  );
+});
+
 test('new batches exclude consumed stories until the feed has no unseen articles', () => {
   const rows = parseFeedXml(
     `<rss>${Array.from(
       { length: 25 },
       (_, index) =>
-        `<item><title>Community solar park milestone ${index}</title><link>https://example.org/story-${index}</link></item>`,
+        `<item><title>Munich community solar park milestone ${index}</title><link>https://example.org/story-${index}</link></item>`,
     ).join('')}</rss>`,
     'Test',
   );
@@ -172,19 +491,19 @@ test('new batches exclude consumed stories until the feed has no unseen articles
 
 test('news history recognizes tracking URLs and normalized headlines and remains bounded', () => {
   const [story] = parseFeedXml(
-    '<rss><item><title>Community solar park opens</title><link>https://example.org/park?utm_source=rss#news</link></item></rss>',
+    '<rss><item><title>Community solar park opens in Munich</title><link>https://example.org/park?utm_source=rss#news</link></item></rss>',
     'Test',
   );
   assert.ok(story);
   const history = rememberGoodNews([], [story]);
   const renamed = {
     ...story,
-    title: 'Volunteers open a new solar garden',
+    title: 'Volunteers open a new solar garden in Munich',
     url: 'https://example.org/park?fbclid=123',
   };
   const syndicated = {
     ...story,
-    title: '  COMMUNITY   solar park opens ',
+    title: '  COMMUNITY   solar park opens in Munich ',
     url: 'https://other.example/park',
   };
   assert.deepEqual(

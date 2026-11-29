@@ -11,6 +11,7 @@ import {
 import {
   BAYERN_FEEDS,
   GOOD_NEWS_BATCH_SIZE,
+  GOOD_NEWS_SELECTION_VERSION,
   MUNICH_FEEDS,
   getLocalDayKey,
   isDailyCacheFresh,
@@ -70,20 +71,21 @@ export default defineBackground(() => {
     const storedHistory = Array.isArray(savedHistory)
       ? savedHistory.filter((key) => typeof key === 'string').slice(-2000)
       : [];
-    // Older versions looped through the cache without recording consumption.
-    // Retire that legacy batch rather than showing it all over again on update.
-    const history =
-      !storedHistory.length && cached
-        ? rememberGoodNews([], cached.stories)
-        : storedHistory;
-    const seen = new Set(history);
     const cursor =
       Number.isInteger(savedCursor) && savedCursor >= 0 ? savedCursor : 0;
+    // Migrate only the portion known to have been consumed. Retiring an
+    // entire old batch would silently mark its unread stories as read.
+    const history =
+      !storedHistory.length && cached
+        ? rememberGoodNews([], cached.stories.slice(0, cursor))
+        : storedHistory;
+    const seen = new Set(history);
     const nextCached =
       cached?.stories.findIndex(
         (story, index) =>
           index >= cursor &&
-          !goodNewsArticleKeys(story).some((key) => seen.has(key)),
+          !goodNewsArticleKeys(story).some((key) => seen.has(key)) &&
+          selectGoodNews([story], 1).stories.length > 0,
       ) ?? -1;
     async function serve(payload: GoodNewsPayload, index: number) {
       if (generation !== newsGeneration)
@@ -113,6 +115,7 @@ export default defineBackground(() => {
             ]),
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
+            cache: 'no-store',
           });
           if (!response.ok || !response.body)
             throw new Error('Feed unavailable.');
@@ -146,13 +149,12 @@ export default defineBackground(() => {
     }
 
     try {
-      // A refreshed batch must differ from both the consumed history and the
-      // batch it replaces, even when a feed returns unchanged articles.
+      // Only consumed stories are excluded. A refresh must keep unread cached
+      // articles eligible instead of silently discarding the rest of the batch.
       const excluded = new Set(seen);
-      for (const story of cached?.stories ?? [])
-        goodNewsArticleKeys(story).forEach((key) => excluded.add(key));
       // Look for good news within Munich first; only expand to Bayern if needed.
       const munichCandidates = await fetchFeedsGroup(MUNICH_FEEDS);
+      const candidates = [...munichCandidates];
       if (generation !== newsGeneration)
         throw new Error('Good news is paused.');
       let selected = selectGoodNews(
@@ -162,25 +164,18 @@ export default defineBackground(() => {
       );
       if (selected.stories.length < GOOD_NEWS_BATCH_SIZE) {
         const bayernCandidates = await fetchFeedsGroup(BAYERN_FEEDS);
+        candidates.push(...bayernCandidates);
         if (generation !== newsGeneration)
           throw new Error('Good news is paused.');
-        selected = selectGoodNews(
-          [...munichCandidates, ...bayernCandidates],
-          GOOD_NEWS_BATCH_SIZE,
-          excluded,
-        );
+        selected = selectGoodNews(candidates, GOOD_NEWS_BATCH_SIZE, excluded);
       }
-      if (
-        !selected.stories.length &&
-        !feedAvailable &&
-        cached &&
-        nextCached >= 0
-      )
+      if (!selected.stories.length && cached && nextCached >= 0)
         return serve({ ...cached, stale: true }, nextCached);
       const payload: GoodNewsPayload = {
         ...selected,
         fetchedAt: Date.now(),
         dayKey: getLocalDayKey(),
+        selectionVersion: GOOD_NEWS_SELECTION_VERSION,
         ...(!feedAvailable ? { unavailable: true } : {}),
       };
       if (payload.stories.length) {

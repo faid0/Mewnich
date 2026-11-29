@@ -56,15 +56,26 @@
           hidden
           >Read story ↗</a
         >
-        <button
-          id="next-btn"
-          type="button"
-          title="Next good news story"
-          aria-label="Next good news story"
-          disabled
-        >
-          Next →
-        </button>
+        <nav class="story-navigation" aria-label="Story navigation">
+          <button
+            id="previous-btn"
+            type="button"
+            title="Previous good news story"
+            aria-label="Previous good news story"
+            disabled
+          >
+            ← Previous
+          </button>
+          <button
+            id="next-btn"
+            type="button"
+            title="Next good news story"
+            aria-label="Next good news story"
+            disabled
+          >
+            Next →
+          </button>
+        </nav>
       </footer>
     </main>
     <!-- Keep iframe startup local in dev too: Firefox blocks remote startup modules here. -->

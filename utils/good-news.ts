@@ -1,6 +1,6 @@
 import { assessText } from './news-classifier.ts';
 
-export type NewsRegion = 'munich' | 'bayern';
+export type NewsRegion = 'munich' | 'bayern' | 'other';
 export type FeedLanguage = 'de' | 'en';
 
 export interface FeedSource {
@@ -30,6 +30,7 @@ export interface GoodNewsStory extends CandidateArticle {
 }
 
 export const GOOD_NEWS_BATCH_SIZE = 10;
+export const GOOD_NEWS_SELECTION_VERSION = 5;
 export const DAILY_GOOD_NEWS_TTL_MS = 24 * 60 * 60_000;
 const historyKeyLimit = 2000;
 
@@ -41,6 +42,7 @@ export interface GoodNewsPayload {
   startIndex?: number;
   stale?: boolean;
   unavailable?: boolean;
+  selectionVersion?: number;
 }
 
 export const MUNICH_FEEDS: readonly FeedSource[] = [
@@ -72,6 +74,16 @@ export const MUNICH_FEEDS: readonly FeedSource[] = [
     region: 'munich',
     language: 'de',
   },
+  // The city's own search publishes RSS pages with 20 news reports each.
+  // Include the latest 100 reports, rather than appointments and roadworks.
+  ...Array.from({ length: 5 }, (_, page) => ({
+    id: `rathaus-umschau-${page}`,
+    name: 'Rathaus Umschau',
+    url: `https://ru.muenchen.de/suche?types%5B0%5D=3&format=rss&offset=${page * 20}`,
+    region: 'munich' as const,
+    language: 'de' as const,
+    requireRegionalMention: true,
+  })),
 ];
 
 export const BAYERN_FEEDS: readonly FeedSource[] = [
@@ -108,104 +120,89 @@ const MUNICH_SIGNALS =
   /(?<![\p{L}])(?:münchen\p{L}*|munich\p{L}*|münchner\p{L}*|isar|englischer? garten|olympiapark|marienplatz|viktualienmarkt|nymphenburg|schwabing|sendling|haidhausen|glockenbach|giesing|neuhausen|bogenhausen|pasing|trudering|hellabrunn|oktoberfest|wiesn|deutsches museum|pinakothek|allianz arena|mvg|s-bahn münchen)(?![\p{L}])/iu;
 
 const BAYERN_SIGNALS =
-  /(?<![\p{L}])(?:bayern\p{L}*|bayerisch\p{L}*|bavaria\p{L}*|oberbayern|niederbayern|oberpfalz|franken|schwaben|allgäu|alpen|chiemsee|starnberg\p{L}*|tegernsee|ammersee|zugspitze|neuschwanstein|augsburg|nürnberg|regensburg|würzburg|ingolstadt|rosenheim|passau|bamberg|freising|dachau|landsberg|berchtesgaden|garmisch)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:bayern\p{L}*|bayerisch\p{L}*|bavaria\p{L}*|oberbayern|niederbayern|oberpfalz|franken|schwaben|allgäu|chiemsee|starnberg\p{L}*|tegernsee|ammersee|zugspitze|neuschwanstein|augsburg|nürnberg|regensburg|würzburg|ingolstadt|rosenheim|passau|bamberg|freising|dachau|landsberg|berchtesgaden|garmisch)(?![\p{L}])/iu;
 
-const POSITIVE_TOPICS: ReadonlyArray<{ keyword: string; topic: string }> = [
-  // Munich & Bavaria places
-  { keyword: 'munich', topic: 'Munich' },
-  { keyword: 'münchen', topic: 'München' },
-  { keyword: 'münchner', topic: 'München' },
-  { keyword: 'isar', topic: 'Isar' },
-  { keyword: 'englischer garten', topic: 'München' },
-  { keyword: 'olympiapark', topic: 'München' },
-  { keyword: 'marienplatz', topic: 'München' },
-  { keyword: 'viktualienmarkt', topic: 'München' },
-  { keyword: 'hellabrunn', topic: 'München' },
-  { keyword: 'bayern', topic: 'Bayern' },
-  { keyword: 'bayerisch', topic: 'Bayern' },
-  { keyword: 'bavaria', topic: 'Bayern' },
-  { keyword: 'oberbayern', topic: 'Bayern' },
-  { keyword: 'alpen', topic: 'Bayern' },
-  { keyword: 'chiemsee', topic: 'Bayern' },
-  { keyword: 'tegernsee', topic: 'Bayern' },
-  { keyword: 'starnberg', topic: 'Bayern' },
-  // German uplifting, culture, nature & community topics
-  { keyword: 'eröffn', topic: 'Neues' },
-  { keyword: 'auszeichnung', topic: 'Erfolg' },
-  { keyword: 'preis', topic: 'Erfolg' },
-  { keyword: 'geehr', topic: 'Erfolg' },
-  { keyword: 'erfolg', topic: 'Erfolg' },
-  { keyword: 'rekord', topic: 'Erfolg' },
-  { keyword: 'gewinn', topic: 'Erfolg' },
-  { keyword: 'sieg', topic: 'Sport' },
-  { keyword: 'jubel', topic: 'Freude' },
-  { keyword: 'freude', topic: 'Freude' },
-  { keyword: 'hoffnung', topic: 'Hoffnung' },
-  { keyword: 'rettung', topic: 'Hilfe' },
-  { keyword: 'gerettet', topic: 'Hilfe' },
-  { keyword: 'hilfe', topic: 'Hilfe' },
-  { keyword: 'spende', topic: 'Gemeinschaft' },
-  { keyword: 'ehrenamt', topic: 'Gemeinschaft' },
-  { keyword: 'nachbarschaft', topic: 'Gemeinschaft' },
-  { keyword: 'gemeinschaft', topic: 'Gemeinschaft' },
-  { keyword: 'kultur', topic: 'Kultur' },
-  { keyword: 'konzert', topic: 'Kultur' },
-  { keyword: 'festival', topic: 'Kultur' },
-  { keyword: 'fest', topic: 'Kultur' },
-  { keyword: 'museum', topic: 'Kultur' },
-  { keyword: 'ausstellung', topic: 'Kultur' },
-  { keyword: 'natur', topic: 'Natur' },
-  { keyword: 'blüh', topic: 'Natur' },
-  { keyword: 'wildblumen', topic: 'Natur' },
-  { keyword: 'artenschutz', topic: 'Natur' },
-  { keyword: 'naturschutz', topic: 'Natur' },
-  { keyword: 'klimaschutz', topic: 'Umwelt' },
-  { keyword: 'erneuerbar', topic: 'Energie' },
-  { keyword: 'fahrrad', topic: 'Mobilität' },
-  { keyword: 'radweg', topic: 'Mobilität' },
-  { keyword: 'forschung', topic: 'Wissenschaft' },
-  { keyword: 'durchbruch', topic: 'Wissenschaft' },
-  { keyword: 'heilung', topic: 'Gesundheit' },
-  { keyword: 'familien', topic: 'Familie' },
-  { keyword: 'kinder', topic: 'Familie' },
-  { keyword: 'kostenlos', topic: 'Tipp' },
-  { keyword: 'gratis', topic: 'Tipp' },
-  { keyword: 'christkindlmarkt', topic: 'Kultur' },
-  { keyword: 'weihnachtsmarkt', topic: 'Kultur' },
-  // English uplifting topics
-  { keyword: 'solar', topic: 'Clean Energy' },
-  { keyword: 'renewable', topic: 'Clean Energy' },
-  { keyword: 'wind', topic: 'Clean Energy' },
-  { keyword: 'clean', topic: 'Environment' },
-  { keyword: 'wildlife', topic: 'Nature' },
-  { keyword: 'wildflower', topic: 'Nature' },
-  { keyword: 'forest', topic: 'Nature' },
-  { keyword: 'tree', topic: 'Nature' },
-  { keyword: 'ocean', topic: 'Nature' },
-  { keyword: 'coral', topic: 'Nature' },
-  { keyword: 'restore', topic: 'Restoration' },
-  { keyword: 'restoration', topic: 'Restoration' },
-  { keyword: 'conservation', topic: 'Conservation' },
-  { keyword: 'rescue', topic: 'Kindness' },
-  { keyword: 'community', topic: 'Community' },
-  { keyword: 'volunteer', topic: 'Community' },
-  { keyword: 'garden', topic: 'Nature' },
-  { keyword: 'park', topic: 'Parks' },
-  { keyword: 'bike', topic: 'Green Transit' },
-  { keyword: 'cycling', topic: 'Green Transit' },
-  { keyword: 'breakthrough', topic: 'Science' },
-  { keyword: 'research', topic: 'Science' },
-  { keyword: 'cure', topic: 'Health' },
-  { keyword: 'vaccine', topic: 'Health' },
-  { keyword: 'library', topic: 'Culture' },
-  { keyword: 'music', topic: 'Culture' },
-  { keyword: 'art', topic: 'Culture' },
-  { keyword: 'kindness', topic: 'Kindness' },
-  { keyword: 'hope', topic: 'Uplifting' },
-  { keyword: 'recover', topic: 'Recovery' },
-  { keyword: 'milestone', topic: 'Progress' },
-  { keyword: 'record', topic: 'Progress' },
+function detectRegion(text: string): 'munich' | 'bayern' | undefined {
+  if (MUNICH_SIGNALS.test(text)) return 'munich';
+  if (BAYERN_SIGNALS.test(text)) return 'bayern';
+}
+
+// Location establishes eligibility, not positivity. Topics still need an
+// affirmative benefit; a neutral museum or family mention is not enough.
+const POSITIVE_TOPICS = [
+  {
+    topic: 'Community',
+    pattern:
+      /(?<![\p{L}])(?:volunteer\p{L}*|community|kindness|ehrenamt\p{L}*|nachbarschaft\p{L}*|gemeinschaft\p{L}*|spend\p{L}*)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Nature',
+    pattern:
+      /(?<![\p{L}])(?:garden\p{L}*|park\p{L}*|wildlife|forest\p{L}*|tree\p{L}*|ocean|coral|natur\p{L}*|wildblumen|arten\p{L}*|wald\p{L}*|bäume|garten|gärten)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Culture',
+    pattern:
+      /(?<![\p{L}])(?:museum|library|music\p{L}*|concert\p{L}*|festival|kultur\p{L}*|konzert\p{L}*|ausstellung\p{L}*|bücherei|bibliothek)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Clean energy',
+    pattern:
+      /(?<![\p{L}])(?:solar\p{L}*|renewable\p{L}*|clean energy|erneuerbar\p{L}*|energiewende|windkraft\p{L}*)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Mobility',
+    pattern:
+      /(?<![\p{L}])(?:bike\p{L}*|cycling|fahrrad\p{L}*|radweg\p{L}*|radwege\p{L}*|nahverkehr)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Science',
+    pattern:
+      /(?<![\p{L}])(?:research\p{L}*|science|breakthrough|forschung\p{L}*|wissenschaft\p{L}*|durchbruch)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Health',
+    pattern:
+      /(?<![\p{L}])(?:recover\p{L}*|cure\p{L}*|vaccine\p{L}*|heal\p{L}*|heilung|genesung|therapie\p{L}*|gesundheit\p{L}*)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Achievement',
+    pattern:
+      /(?<![\p{L}])(?:award\p{L}*|milestone|auszeichnung\p{L}*|ehrenpreis\p{L}*|geehrt|erfolg\p{L}*|gewonnen)(?![\p{L}])/iu,
+  },
+  {
+    topic: 'Together',
+    pattern:
+      /(?<![\p{L}])(?:family|families|children|familie\p{L}*|kinder\p{L}*|reunit\p{L}*|wiedervereint)(?![\p{L}])/iu,
+  },
 ];
+const positiveOutcome = {
+  en: /(?<![\p{L}])(?:open(?:s|ed|ing)?|reopen\p{L}*|brighten\p{L}*|restore\p{L}*|rebuild\p{L}*|plant(?:s|ed|ing)?|clean(?:s|ed|ing)?|improve\p{L}*|protect\p{L}*|donat\p{L}*|reunit\p{L}*|rescued|recover\p{L}*|cured?|celebrat\p{L}*|breakthrough|milestone|award\p{L}*)(?![\p{L}])/giu,
+  de: /(?<![\p{L}])(?:eröffn\p{L}*|wiedereröffn\p{L}*|eingeweiht|restauriert|gepflanzt|aufgeforstet|gereinigt|verbessert|erleichter\p{L}*|erschließ\p{L}*|erschliess\p{L}*|geschützt|gerettet|wiedervereint|genesen|geheilt|heilung|durchbruch|auszeichnung\p{L}*|ausgezeichnet|ehrung\p{L}*|ehrenpreis\p{L}*|geehrt|gewonnen|erfolg\p{L}*|spend\p{L}*|blüh\p{L}*|nachwuchs|kostenlos\p{L}*|kostenfrei\p{L}*|gratis)(?![\p{L}])/giu,
+};
+// A summary may establish a concrete benefit, but vague praise such as
+// "success" or "hope" must not turn an unrelated neutral headline into news.
+const summaryBenefit = {
+  en: /(?<![\p{L}])(?:free (?:entry|admission|workshop\p{L}*|activit\p{L}*)|reopened|restored|reunited|rescued|recovered|cured)(?![\p{L}])/giu,
+  de: /(?<![\p{L}])(?:kostenlos\p{L}*|kostenfrei\p{L}*|gratis|wiedereröffnet|restauriert|gepflanzt|aufgeforstet|verbessert|erleichtert|geschützt|gerettet|wiedervereint|genesen|geheilt)(?![\p{L}])/giu,
+};
+const negativeReport =
+  /(?<![\p{L}])(?:großeinsatz\p{L}*|grosseinsatz\p{L}*|polizeieinsatz\p{L}*|\p{L}*razzia\p{L}*|durchsuchung\p{L}*|drogen\p{L}*|prostitution|potenzhonig|festnahm\p{L}*|verhaft\p{L}*|ermittl\p{L}*|verstöße\p{L}*|betrug\p{L}*|straftat\p{L}*|police (?:raid|operation)\p{L}*|drug (?:raid|bust|trafficking)\p{L}*|arrest\p{L}*|fraud|abgesagt|gescheitert|scheitert|verzögert|bedroht|schließung\p{L}*|preissteigerung\p{L}*|cancelled|canceled|failed|delayed|threatened)(?![\p{L}])/iu;
+const promotion =
+  /(?<![\p{L}])(?:abos?|abonnement\p{L}*|rabattcode\p{L}*|gewinnspiel\p{L}*|partnerangebot\p{L}*)(?![\p{L}])|unsere.{0,25}kampagne|good news challenge/iu;
+
+function hasAffirmativeMatch(text: string, pattern: RegExp): boolean {
+  for (const match of text.matchAll(pattern)) {
+    const prefix = text.slice(Math.max(0, match.index - 70), match.index);
+    if (
+      !/(?:^|\s)(?:no|not|never|without|kein(?:e|en|em|er|es)?|nicht|ohne)\s+(?:[\p{L}'-]+\s+){0,3}$/iu.test(
+        prefix,
+      )
+    )
+      return true;
+  }
+  return false;
+}
 
 function decodeXmlEntities(input: string): string {
   return input
@@ -260,7 +257,10 @@ export function formatSummarySentences(
   if (!cleaned) return '';
 
   const sentences = cleaned
-    .split(/(?<=[.!?])\s+/)
+    // Dates and common titles are not sentence endings ("30. November", "Dr.").
+    .split(
+      /(?<=[.!?])(?<!\b\d{1,2}\.)(?<!\b(?:Dr|Prof|Mr|Mrs|Ms|St|bzw|ca|vgl|z|B)\.)\s+/u,
+    )
     .map((part) => part.trim())
     .filter(Boolean);
 
@@ -314,20 +314,11 @@ export function parseFeedXml(
 
     if (!title || !isArticleUrl(url)) continue;
 
-    const summary =
-      rawSummary.slice(0, 1200) || `Uplifting story from ${sourceName}.`;
-
-    const combined = `${title} ${summary}`;
-    const mentionsMunich = MUNICH_SIGNALS.test(combined);
-    const mentionsBayern = BAYERN_SIGNALS.test(combined);
-
-    if (options.requireRegionalMention && !mentionsMunich && !mentionsBayern) {
-      continue;
-    }
-
-    const region: NewsRegion | undefined = mentionsMunich
-      ? 'munich'
-      : (options.region ?? (mentionsBayern ? 'bayern' : undefined));
+    // Keep missing summaries empty. A publisher name such as "SZ München"
+    // must never become invented article text or evidence of its location.
+    const summary = rawSummary.slice(0, 1200);
+    const region = detectRegion(`${title} ${summary}`);
+    if (options.requireRegionalMention && !region) continue;
 
     items.push({
       id: `${sourceName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${items.length}`,
@@ -337,11 +328,11 @@ export function parseFeedXml(
       url,
       publishedAt,
       origin: 'live',
-      region,
+      region: region ?? options.region,
       language: options.language,
     });
 
-    if (items.length >= 25) break;
+    if (items.length >= 100) break;
   }
 
   return items;
@@ -352,7 +343,7 @@ function detectArticleLanguage(article: CandidateArticle): FeedLanguage {
   const text = `${article.title} ${article.summary}`;
   if (
     /[äöüß]/iu.test(text) ||
-    /(?<![\p{L}])(?:der|die|das|und|für|mit|bei|aus|nach|über|münchen|bayern|war)(?![\p{L}])/iu.test(
+    /(?<![\p{L}])(?:der|die|das|und|für|mit|bei|aus|nach|über|münchen|bayern)(?![\p{L}])/iu.test(
       text,
     )
   ) {
@@ -361,7 +352,10 @@ function detectArticleLanguage(article: CandidateArticle): FeedLanguage {
   return 'en';
 }
 
-function evaluatePositivity(article: CandidateArticle): {
+function evaluatePositivity(
+  article: CandidateArticle,
+  language: FeedLanguage,
+): {
   score: number;
   matchedTopics: string[];
 } {
@@ -375,26 +369,23 @@ function evaluatePositivity(article: CandidateArticle): {
     score += 1;
   }
 
-  let topicHits = 0;
+  if (
+    negativeReport.test(haystack) ||
+    promotion.test(article.title) ||
+    (!hasAffirmativeMatch(article.title, positiveOutcome[language]) &&
+      !hasAffirmativeMatch(
+        formatSummarySentences(article.summary, 2, 600),
+        summaryBenefit[language],
+      ))
+  )
+    return { score: 0, matchedTopics: [] };
   for (const entry of POSITIVE_TOPICS) {
-    const pattern = new RegExp(
-      String.raw`(?<![\p{L}])${entry.keyword}[\p{L}]*`,
-      'u',
-    );
-    if (pattern.test(haystack)) {
+    if (entry.pattern.test(haystack)) {
       topics.add(entry.topic);
       score += 2;
-      topicHits += 1;
     }
   }
-
-  if (topicHits === 0) {
-    return { score: 0, matchedTopics: [] };
-  }
-
-  if (topics.size === 0) {
-    topics.add('Good News');
-  }
+  if (!topics.size) return { score: 0, matchedTopics: [] };
 
   return { score, matchedTopics: Array.from(topics).slice(0, 3) };
 }
@@ -430,7 +421,7 @@ export function rememberGoodNews(
   return [...keys].slice(-historyKeyLimit);
 }
 
-/** Select unseen uplifting stories, prioritizing Munich before Bayern. */
+/** Select unseen uplifting Munich stories, then Bayern; never elsewhere. */
 export function selectGoodNews(
   candidates: readonly CandidateArticle[],
   limit = GOOD_NEWS_BATCH_SIZE,
@@ -445,39 +436,77 @@ export function selectGoodNews(
     if (!candidate.title.trim() || !isArticleUrl(candidate.url)) continue;
     const keys = goodNewsArticleKeys(candidate);
     if (keys.some((key) => seen.has(key))) continue;
-    keys.forEach((key) => seen.add(key));
 
-    const combinedText = `${candidate.title} ${candidate.summary}`;
-    const language = detectArticleLanguage(candidate);
+    // Older caches used the publisher name as a placeholder summary. Remove
+    // that invented text before it can supply a misleading location.
+    const article = {
+      ...candidate,
+      summary:
+        candidate.summary === `Uplifting story from ${candidate.source}.`
+          ? ''
+          : candidate.summary,
+    };
+    const combinedText = `${article.title} ${article.summary}`;
+    // Recheck article text even for cached stories. Old feed metadata and
+    // publisher names cannot admit international stories after an update.
+    const region = detectRegion(combinedText);
+    if (!region) {
+      filteredOutCount++;
+      continue;
+    }
+    const language = detectArticleLanguage(article);
     if (assessText(combinedText, language).decision !== 'leave') {
       filteredOutCount += 1;
       continue;
     }
 
-    const { score, matchedTopics } = evaluatePositivity(candidate);
+    const { score, matchedTopics } = evaluatePositivity(
+      { ...article, region },
+      language,
+    );
     if (!score) {
       filteredOutCount++;
       continue;
     }
 
     const story: GoodNewsStory = {
-      ...candidate,
+      ...article,
+      region,
       score,
       matchedTopics,
     };
 
-    if (candidate.region === 'munich' || MUNICH_SIGNALS.test(combinedText)) {
-      munichStories.push({ ...story, region: 'munich' });
-    } else {
-      bayernStories.push(story);
-    }
+    if (region === 'munich') munichStories.push(story);
+    else bayernStories.push(story);
   }
 
-  munichStories.sort((a, b) => b.score - a.score);
-  bayernStories.sort((a, b) => b.score - a.score);
-
+  const stories: GoodNewsStory[] = [];
+  // Take one eligible article per publisher each round. Deduplicate while
+  // choosing, so syndicated copies cannot give the first feed every slot.
+  for (const regionalStories of [munichStories, bayernStories]) {
+    const sources = new Map<string, GoodNewsStory[]>();
+    for (const story of regionalStories.sort((a, b) => b.score - a.score)) {
+      const queue = sources.get(story.source) ?? [];
+      queue.push(story);
+      sources.set(story.source, queue);
+    }
+    let added = true;
+    while (added && stories.length < limit) {
+      added = false;
+      for (const queue of sources.values()) {
+        let story = queue.shift();
+        while (story && goodNewsArticleKeys(story).some((key) => seen.has(key)))
+          story = queue.shift();
+        if (!story) continue;
+        goodNewsArticleKeys(story).forEach((key) => seen.add(key));
+        stories.push(story);
+        added = true;
+        if (stories.length >= limit) break;
+      }
+    }
+  }
   return {
-    stories: [...munichStories, ...bayernStories].slice(0, limit),
+    stories,
     filteredOutCount,
   };
 }
@@ -505,6 +534,7 @@ export function isDailyCacheFresh(
   now = Date.now(),
 ): payload is GoodNewsPayload {
   if (!payload || !payload.stories.length) return false;
+  if (payload.selectionVersion !== GOOD_NEWS_SELECTION_VERSION) return false;
   const age = now - payload.fetchedAt;
   if (age < 0 || age >= DAILY_GOOD_NEWS_TTL_MS) return false;
   return payload.dayKey === getLocalDayKey(now);
@@ -527,6 +557,10 @@ export function isGoodNewsPayload(value: unknown): value is GoodNewsPayload {
     (payload.stale === undefined || typeof payload.stale === 'boolean') &&
     (payload.unavailable === undefined ||
       typeof payload.unavailable === 'boolean') &&
+    (payload.selectionVersion === undefined ||
+      (typeof payload.selectionVersion === 'number' &&
+        Number.isInteger(payload.selectionVersion) &&
+        payload.selectionVersion > 0)) &&
     Array.isArray(payload.stories) &&
     payload.stories.length <= GOOD_NEWS_BATCH_SIZE &&
     payload.stories.every((story: unknown) => {
@@ -544,7 +578,8 @@ export function isGoodNewsPayload(value: unknown): value is GoodNewsPayload {
         isArticleUrl(item.url) &&
         (item.region === undefined ||
           item.region === 'munich' ||
-          item.region === 'bayern') &&
+          item.region === 'bayern' ||
+          item.region === 'other') &&
         (item.language === undefined ||
           item.language === 'de' ||
           item.language === 'en') &&

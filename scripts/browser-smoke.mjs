@@ -47,11 +47,17 @@ try {
     globalThis.__mewnichFeedsOffline = false;
     globalThis.__mewnichDailyPool = false;
     globalThis.__mewnichExtraStories = 0;
+    globalThis.__mewnichSmallRegionalPool = false;
     const munichFeeds = new Set([
       'https://rss.sueddeutsche.de/rss/Muenchen',
       'https://www.abendzeitung-muenchen.de/storage/rss/rss/muenchen-news-abendzeitung.xml',
       'https://www.tz.de/muenchen/rssfeed.rdf',
       'https://www.merkur.de/lokales/muenchen/rssfeed.rdf',
+      ...Array.from(
+        { length: 5 },
+        (_, page) =>
+          `https://ru.muenchen.de/suche?types%5B0%5D=3&format=rss&offset=${page * 20}`,
+      ),
     ]);
     const bayernFeeds = new Set([
       'https://www.merkur.de/bayern/rssfeed.rdf',
@@ -59,7 +65,12 @@ try {
       'https://feeds.br24.de/rss/nachrichten',
     ]);
     globalThis.fetch = async (input, options) => {
-      const url = typeof input === 'string' ? input : input.url;
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
       if (munichFeeds.has(url) || bayernFeeds.has(url)) {
         globalThis.__mewnichFeedRequests.push({
           url,
@@ -69,6 +80,20 @@ try {
         });
         if (globalThis.__mewnichFeedsOffline)
           throw new Error('Test feed offline');
+        if (globalThis.__mewnichSmallRegionalPool) {
+          const items = munichFeeds.has(url)
+            ? '<item><title>Ein neuer Gemeinschaftsgarten in München eröffnet</title><link>https://www.abendzeitung-muenchen.de/test-regional-only/</link><description>Ehrenamtliche pflanzen Blumen für die Nachbarschaft.</description></item>'
+            : '<item><title>Neuer Naturpark in Bayern eröffnet</title><link>https://www.merkur.de/test-bayern-only/</link><description>Familien freuen sich über neue Wege.</description></item>';
+          return new Response(
+            `<rss><channel>${items}
+            <item><title>Neuer Solarpark in Kopenhagen eröffnet</title><link>https://www.merkur.de/test-copenhagen/</link></item>
+            <item><title>Neuer Gemeinschaftsgarten in Berlin eröffnet</title><link>https://www.merkur.de/test-berlin/</link></item>
+          </channel></rss>`,
+            {
+              headers: { 'Content-Type': 'application/rss+xml' },
+            },
+          );
+        }
         if (globalThis.__mewnichDailyPool) {
           const munich = munichFeeds.has(url);
           const items = Array.from(
@@ -86,11 +111,11 @@ try {
         const sourceIndex = [...munichFeeds].indexOf(url);
         const pairs = Array.from({ length: 12 }, (_, index) => {
           const suffix = `${sourceIndex}-${index}`;
-          return `<item><title>Community volunteers open a new garden ${suffix}</title><link>https://www.abendzeitung-muenchen.de/garden-${suffix}/</link><description>Neighbours plant flowers together.</description></item>
-          <item><title>Solar panels brighten a village, and bring clean energy to families in a remote mountain community ${suffix}</title><link>https://www.abendzeitung-muenchen.de/solar-${suffix}/</link><description>Residents celebrate their new energy project.</description></item>`;
+          return `<item><title>Gemeinschaftsgarten eröffnet: Ehrenamtliche pflanzen Blumen ${suffix}</title><link>https://www.abendzeitung-muenchen.de/garden-${suffix}/</link><description>Ehrenamtliche feiern ihren neuen Garten in der Nachbarschaft in München.</description></item>
+          <item><title>Solarpark eröffnet: Saubere Energie versorgt Familien und bringt eine bessere Zukunft für das Dorf ${suffix}</title><link>https://www.abendzeitung-muenchen.de/solar-${suffix}/</link><description>Familien feiern gemeinsam das neue Energieprojekt in München.</description></item>`;
         }).join('');
         const rss = munichFeeds.has(url)
-          ? `<rss><channel>${pairs}<item><title>Schwerer Unfall in München</title><link>https://www.abendzeitung-muenchen.de/test-harm/</link><description>Drei Menschen verletzt.</description></item></channel></rss>`
+          ? `<rss><channel><item><title>Großeinsatz in München: Drogen, Prostitution und Potenzhonig</title><link>https://www.abendzeitung-muenchen.de/test-police/</link><description>Polizei und Zoll kontrollieren Läden im Bahnhofsviertel.</description></item>${pairs}<item><title>Schwerer Unfall in München</title><link>https://www.abendzeitung-muenchen.de/test-harm/</link><description>Drei Menschen verletzt.</description></item></channel></rss>`
           : '<rss><channel></channel></rss>';
         return new Response(rss, {
           headers: { 'Content-Type': 'application/rss+xml' },
@@ -101,6 +126,25 @@ try {
   });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
+  const waitForNewStory = (frame, previousUrl) =>
+    frame.locator('#story-link').evaluate(async (link, previousUrl) => {
+      const deadline = performance.now() + 10_000;
+      while (performance.now() < deadline) {
+        if (
+          link.hasAttribute('href') &&
+          link.getAttribute('href') !== previousUrl &&
+          !document.querySelector('.scene').hasAttribute('aria-busy')
+        )
+          return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error('No new story rendered.');
+    }, previousUrl);
+  const advanceStory = async (frame) => {
+    const previous = await frame.locator('#story-link').getAttribute('href');
+    await frame.locator('#next-btn').click();
+    await waitForNewStory(frame, previous);
+  };
   await page.goto(origin);
 
   const getSnapshot = () =>
@@ -129,8 +173,7 @@ try {
   await page.locator('[data-mewnich-runner-host]').waitFor();
   await page
     .frameLocator('[data-mewnich-good-news-host] iframe')
-    .locator('#story-link')
-    .filter({ hasText: 'Community volunteers' })
+    .locator('#story-link[href]')
     .waitFor();
   assert.equal((await getSnapshot()).replacedImages, 0);
   assert.equal(await page.locator('[data-mewnich-widget]').count(), 2);
@@ -643,27 +686,21 @@ try {
     () => !document.querySelector('[data-mewnich-runner-host]'),
   );
   const newsFrame = page.frameLocator('[data-mewnich-good-news-host] iframe');
-  await newsFrame.locator('#next-btn').evaluate((button) => {
-    if (
-      !document
-        .querySelector('#story-link')
-        .textContent.startsWith('Community volunteers')
-    )
-      button.click();
-  });
-  await newsFrame
-    .locator('#story-link')
-    .filter({ hasText: 'Community volunteers' })
-    .waitFor();
   await newsFrame.locator('.homer-avatar').evaluate((image) => image.decode());
-  await newsFrame.locator('#next-btn').click();
-  await newsFrame
-    .locator('#story-link')
-    .filter({ hasText: 'Solar panels' })
-    .waitFor();
+  // Use a long headline to check wrapping while both paragraphs animate.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await advanceStory(newsFrame);
+    if (
+      (await newsFrame.locator('#story-link').textContent()).startsWith(
+        'Solarpark',
+      )
+    )
+      break;
+  }
   const animated = await newsFrame.locator('#story-link').evaluate((link) => {
     return {
       title: link.textContent,
+      url: link.getAttribute('href'),
       accessibleTitle: link.getAttribute('aria-label'),
       visibleWords: link.querySelectorAll('.is-visible').length,
       headlineWords: link.querySelectorAll('.story-word').length,
@@ -705,6 +742,12 @@ try {
   assert.equal(revealingSummary.headline, animated.headlineWords);
   assert.equal(revealingSummary.talking, true);
   await newsFrame.locator('.scene:not(.is-talking)').waitFor();
+  assert.equal(
+    await newsFrame
+      .locator('#story-link')
+      .evaluate((link) => link.getBoundingClientRect().height),
+    animated.height,
+  );
   const feedCountBeforeReturning = await worker.evaluate(
     () => globalThis.__mewnichFeedRequests.length,
   );
@@ -716,12 +759,10 @@ try {
     document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
   );
   await page.locator('[data-mewnich-good-news-host]').waitFor();
-  await newsFrame
-    .locator('#story-link')
-    .filter({ hasText: 'Community volunteers' })
-    .waitFor();
+  await waitForNewStory(newsFrame, animated.url);
   const returned = await newsFrame.locator('#story-link').evaluate((link) => ({
     title: link.textContent,
+    url: link.getAttribute('href'),
     visible: document.querySelectorAll('.story-word.is-visible').length,
     total: document.querySelectorAll('.story-word').length,
     talking: document.querySelector('.scene').classList.contains('is-talking'),
@@ -760,15 +801,15 @@ try {
     document.querySelector('#negative h2').scrollIntoView({ block: 'center' }),
   );
   await page.locator('[data-mewnich-good-news-host]').waitFor();
-  await newsFrame
-    .locator('#story-link')
-    .filter({ hasText: 'Solar panels' })
-    .waitFor();
+  await waitForNewStory(newsFrame, returned.url);
   const resumedTitle = await newsFrame.locator('#story-link').textContent();
+  const resumedWords = await newsFrame.locator('.story-word').count();
+  const resumedHeight = await newsFrame
+    .locator('#story-link')
+    .evaluate((link) => link.getBoundingClientRect().height);
   assert.notEqual(resumedTitle, animated.title);
   assert.ok(
-    (await newsFrame.locator('.story-word.is-visible').count()) <
-      animated.totalWords,
+    (await newsFrame.locator('.story-word.is-visible').count()) < resumedWords,
   );
   assert.ok(
     (await worker.evaluate(() => globalThis.__mewnichFeedRequests.length)) >=
@@ -781,13 +822,13 @@ try {
   );
   assert.equal(
     await newsFrame.locator('.story-word.is-visible').count(),
-    animated.totalWords,
+    resumedWords,
   );
   assert.equal(
     await newsFrame
       .locator('#story-link')
       .evaluate((link) => link.getBoundingClientRect().height),
-    animated.height,
+    resumedHeight,
   );
   assert.ok(
     await newsFrame
@@ -814,6 +855,34 @@ try {
   assert.equal(narrowCopy.overflowsHorizontally, false);
   assert.ok(narrowCopy.titleSize >= 17);
   assert.ok(
+    await newsFrame.locator('footer').evaluate((footer) => {
+      const bounds = footer.getBoundingClientRect();
+      const controls = [...footer.querySelectorAll('button,a')].map((control) =>
+        control.getBoundingClientRect(),
+      );
+      return (
+        controls.every(
+          (rect) =>
+            rect.left >= bounds.left &&
+            rect.right <= bounds.right + 1 &&
+            rect.top >= bounds.top &&
+            rect.bottom <= bounds.bottom + 1,
+        ) &&
+        controls.every((a, index) =>
+          controls
+            .slice(index + 1)
+            .every(
+              (b) =>
+                a.right <= b.left ||
+                b.right <= a.left ||
+                a.bottom <= b.top ||
+                b.bottom <= a.top,
+            ),
+        )
+      );
+    }),
+  );
+  assert.ok(
     await newsFrame.locator('#read-more-link').evaluate((link) => {
       const rect = link.getBoundingClientRect();
       const footer = document.querySelector('footer').getBoundingClientRect();
@@ -826,17 +895,16 @@ try {
       .screenshot({ path: process.env.NARROW_SCREENSHOT_PATH });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await newsFrame.locator('#next-btn').click();
+  await advanceStory(newsFrame);
   assert.equal(
     await newsFrame
       .locator('.scene')
       .evaluate((scene) => scene.classList.contains('is-talking')),
     false,
   );
-  await newsFrame
+  const beforeDocumentReturn = await newsFrame
     .locator('#story-link')
-    .filter({ hasText: 'Community volunteers' })
-    .waitFor();
+    .getAttribute('href');
   // Headless Chrome keeps background tabs visible. Simulate document events
   // arriving before the parent's messages: together they must advance once.
   await newsFrame.locator('body').evaluate(() => {
@@ -851,10 +919,9 @@ try {
     });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  assert.ok(
-    (await newsFrame.locator('#story-link').textContent()).startsWith(
-      'Community volunteers',
-    ),
+  assert.equal(
+    await newsFrame.locator('#story-link').getAttribute('href'),
+    beforeDocumentReturn,
   );
   await page.evaluate(() => {
     const frame = document
@@ -869,10 +936,7 @@ try {
       '*',
     );
   });
-  await newsFrame
-    .locator('#story-link')
-    .filter({ hasText: 'Solar panels' })
-    .waitFor();
+  await waitForNewStory(newsFrame, beforeDocumentReturn);
   assert.equal(
     await newsFrame.locator('.story-word.is-visible').count(),
     await newsFrame.locator('.story-word').count(),
@@ -1257,13 +1321,14 @@ try {
   const daily = await requestNews(true);
   assert.equal(daily.stories.length, 10);
   assert.equal(daily.startIndex, 0);
+  assert.ok(new Set(daily.stories.map((story) => story.source)).size >= 4);
   assert.deepEqual(
     daily.stories.map((story) => story.region),
     [...Array(6).fill('munich'), ...Array(4).fill('bayern')],
   );
   const feedRequests = () =>
     worker.evaluate(() => globalThis.__mewnichFeedRequests.length);
-  assert.equal(await feedRequests(), 7);
+  assert.equal(await feedRequests(), 12);
   const cachedDaily = await requestNews();
   assert.equal(cachedDaily.fetchedAt, daily.fetchedAt);
   assert.equal(cachedDaily.startIndex, 1);
@@ -1272,10 +1337,24 @@ try {
   standalone.on('pageerror', (error) => errors.push(error.message));
   await standalone.goto(`chrome-extension://${extensionId}/good-news.html`);
   const expectStory = async (index, count = 10) => {
-    await standalone
-      .locator('#story-source')
-      .filter({ hasText: `${index + 1}/${count}` })
-      .waitFor();
+    await standalone.waitForFunction(
+      async ({ index, count }) => {
+        const { goodNewsCache, goodNewsCursor } =
+          await chrome.storage.local.get(['goodNewsCache', 'goodNewsCursor']);
+        return (
+          goodNewsCursor === index + 1 &&
+          goodNewsCache?.stories.length === count &&
+          document.querySelector('#story-link').getAttribute('href') ===
+            goodNewsCache.stories[index]?.url &&
+          !document.querySelector('.scene').hasAttribute('aria-busy')
+        );
+      },
+      { index, count },
+    );
+    assert.doesNotMatch(
+      await standalone.locator('#story-source').textContent(),
+      /\d+\/\d+/u,
+    );
     await standalone.locator('#next-btn:enabled').waitFor();
     const url = await standalone.locator('#story-link').getAttribute('href');
     assert.equal(shown.has(url), false, `Story was repeated: ${url}`);
@@ -1284,8 +1363,13 @@ try {
   for (let index = 2; index < 10; index++) {
     if (index > 2) await standalone.locator('#next-btn').click();
     await expectStory(index);
+    if (index === 2)
+      assert.equal(
+        await standalone.locator('#previous-btn').isDisabled(),
+        true,
+      );
   }
-  assert.equal(await feedRequests(), 7);
+  assert.equal(await feedRequests(), 12);
   // Rapid clicks must issue only one batch request, not skip fresh stories.
   await standalone.locator('#next-btn').evaluate((button) => {
     button.click();
@@ -1293,7 +1377,28 @@ try {
     document.querySelector('#refresh-btn').click();
   });
   await expectStory(0);
-  assert.equal(await feedRequests(), 14);
+  assert.equal(await feedRequests(), 24);
+  const firstOfNextBatch = await standalone
+    .locator('#story-link')
+    .getAttribute('href');
+  await standalone.locator('#previous-btn').click();
+  assert.equal(
+    await standalone.locator('#story-link').getAttribute('href'),
+    daily.stories[9].url,
+  );
+  await standalone.locator('#next-btn').click();
+  assert.equal(
+    await standalone.locator('#story-link').getAttribute('href'),
+    firstOfNextBatch,
+  );
+  assert.equal(await feedRequests(), 24);
+  assert.equal(
+    await worker.evaluate(
+      async () =>
+        (await chrome.storage.local.get('goodNewsCursor')).goodNewsCursor,
+    ),
+    1,
+  );
   const secondBatch = await worker.evaluate(
     async () => (await chrome.storage.local.get('goodNewsCache')).goodNewsCache,
   );
@@ -1326,17 +1431,17 @@ try {
     await standalone.locator('#next-btn').click();
     await expectStory(index);
   }
-  assert.equal(await feedRequests(), 14);
+  assert.equal(await feedRequests(), 24);
   for (let index = 0; index < 10; index++) {
     await standalone.locator('#next-btn').click();
     await expectStory(index);
   }
-  assert.equal(await feedRequests(), 21);
+  assert.equal(await feedRequests(), 36);
   assert.equal(shown.size, 30);
   await standalone.locator('#next-btn').click();
   await standalone
     .locator('#story-link')
-    .filter({ hasText: 'caught up' })
+    .filter({ hasText: 'No more suitable stories' })
     .waitFor();
   assert.equal(await standalone.locator('#next-btn').isDisabled(), true);
   assert.equal(
@@ -1344,10 +1449,17 @@ try {
     null,
   );
   assert.equal(await standalone.locator('#read-more-link').isVisible(), false);
+  await standalone.locator('#previous-btn').click();
+  assert.ok(await standalone.locator('#story-link').getAttribute('href'));
+  await standalone.locator('#next-btn').click();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'No more suitable stories' })
+    .waitFor();
   await standalone.reload();
   await standalone
     .locator('#story-link')
-    .filter({ hasText: 'caught up' })
+    .filter({ hasText: 'No more suitable stories' })
     .waitFor();
   // A short batch is usable, and exhausting its single story fetches again.
   await worker.evaluate(() => {
@@ -1358,7 +1470,7 @@ try {
   await standalone.locator('#next-btn').click();
   await standalone
     .locator('#story-link')
-    .filter({ hasText: 'caught up' })
+    .filter({ hasText: 'No more suitable stories' })
     .waitFor();
   // A new local day refreshes the pool while keeping consumed-story history.
   await worker.evaluate(async () => {
@@ -1386,28 +1498,260 @@ try {
     null,
   );
   await standalone.close();
-  // Upgrading from the old looping widget retires its untracked cached batch.
+  // A legacy cache without history migrates only its consumed prefix. Unread
+  // stories must remain usable, including a one-story cache at cursor zero.
   await worker.evaluate(async (legacy) => {
     globalThis.__mewnichFeedsOffline = false;
     await chrome.storage.local.set({
       goodNewsCache: legacy,
-      goodNewsCursor: 0,
+      goodNewsCursor: 1,
     });
     await chrome.storage.local.remove('goodNewsHistory');
   }, daily);
   const migrated = await requestNews();
   assert.equal(migrated.stories.length, 10);
+  assert.equal(migrated.startIndex, 1);
+  assert.equal(migrated.stories[migrated.startIndex].url, daily.stories[1].url);
+  const migratedHistory = await worker.evaluate(
+    async () =>
+      (await chrome.storage.local.get('goodNewsHistory')).goodNewsHistory,
+  );
+  assert.equal(migratedHistory.length, 4);
+  await worker.evaluate(async (legacy) => {
+    await chrome.storage.local.set({
+      goodNewsCache: { ...legacy, stories: [legacy.stories[0]] },
+      goodNewsCursor: 0,
+    });
+    await chrome.storage.local.remove('goodNewsHistory');
+  }, daily);
+  const firstUnread = await requestNews();
+  assert.equal(firstUnread.startIndex, 0);
+  assert.equal(firstUnread.stories.length, 1);
+  assert.equal(firstUnread.stories[0].url, daily.stories[0].url);
+  // Offline fallback also screens old cached stories with the current policy.
+  const policeStory = {
+    ...migrated.stories[0],
+    title: 'Großeinsatz in München: Drogen, Prostitution und Potenzhonig',
+    summary: 'Polizei und Zoll kontrollieren Läden im Bahnhofsviertel.',
+    url: 'https://www.sueddeutsche.de/test-police',
+  };
+  const foreignStory = {
+    ...migrated.stories[0],
+    source: 'Good News',
+    title: 'Neuer Solarpark in Kopenhagen eröffnet',
+    summary: 'Gute Nachrichten für eine gute Wochenmitte.',
+    url: 'https://goodnews.eu/test-copenhagen/',
+    region: 'munich',
+    curated: true,
+  };
+  await worker.evaluate(
+    async ({ payload, policeStory, foreignStory }) => {
+      globalThis.__mewnichFeedsOffline = true;
+      await chrome.storage.local.set({
+        goodNewsCache: {
+          ...payload,
+          selectionVersion: undefined,
+          stories: [policeStory, foreignStory, payload.stories[1]],
+        },
+        goodNewsCursor: 0,
+        goodNewsHistory: ['previous-test-story'],
+      });
+    },
+    { payload: migrated, policeStory, foreignStory },
+  );
+  const safeOffline = await requestNews();
+  assert.equal(safeOffline.stale, true);
+  assert.equal(safeOffline.startIndex, 2);
+  assert.notEqual(
+    safeOffline.stories[safeOffline.startIndex].url,
+    policeStory.url,
+  );
+  assert.notEqual(
+    safeOffline.stories[safeOffline.startIndex].url,
+    foreignStory.url,
+  );
+  await worker.evaluate(
+    async ({ policeStory, foreignStory }) => {
+      const { goodNewsCache } = await chrome.storage.local.get('goodNewsCache');
+      await chrome.storage.local.set({
+        goodNewsCache: {
+          ...goodNewsCache,
+          stories: [policeStory, foreignStory],
+        },
+        goodNewsCursor: 0,
+      });
+    },
+    { policeStory, foreignStory },
+  );
+  const unsafeCache = await requestNews();
+  assert.equal(unsafeCache.stories.length, 0);
+  assert.equal(unsafeCache.unavailable, true);
+  console.log(
+    'News batches passed: 30 distinct stories in mixed-source batches, Previous/Next across batches without requests or cursor changes, no visible counter, shared progress, empty/offline states, single-story batches, date changes, legacy migration, and unsafe-cache screening.',
+  );
+
+  // Small batches stay local: Munich first, then Bavaria, then the empty
+  // screen. Foreign articles in regional feeds must never fill spare slots.
+  await worker.evaluate(async () => {
+    globalThis.__mewnichFeedsOffline = false;
+    globalThis.__mewnichSmallRegionalPool = true;
+    globalThis.__mewnichFeedRequests = [];
+    await chrome.storage.local.remove([
+      'goodNewsCache',
+      'goodNewsCursor',
+      'goodNewsHistory',
+    ]);
+  });
+  const limited = await context.newPage();
+  await limited.goto(`chrome-extension://${extensionId}/good-news.html`);
+  await limited.locator('#story-link[href]').waitFor();
+  await limited.locator('.scene:not([aria-busy])').waitFor();
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-regional-only/u,
+  );
+  const firstPool = await worker.evaluate(
+    async () => (await chrome.storage.local.get('goodNewsCache')).goodNewsCache,
+  );
+  assert.deepEqual(
+    firstPool.stories.map((story) => story.region),
+    ['munich', 'bayern'],
+  );
+  await limited.locator('#refresh-btn').click();
+  await waitForNewStory(limited, firstPool.stories[0].url);
+  const refreshedPool = await worker.evaluate(
+    async () => (await chrome.storage.local.get('goodNewsCache')).goodNewsCache,
+  );
   assert.ok(
-    migrated.stories.every(
-      (story) =>
-        !daily.stories.some(
-          (previous) =>
-            previous.url === story.url || previous.title === story.title,
-        ),
+    firstPool.stories
+      .slice(1)
+      .every((unread) =>
+        refreshedPool.stories.some((story) => story.url === unread.url),
+      ),
+  );
+  assert.equal(refreshedPool.stories.length, 1);
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-bayern-only/u,
+  );
+  await limited.locator('#next-btn').click();
+  await limited
+    .locator('#story-link')
+    .filter({ hasText: 'No more suitable stories' })
+    .waitFor();
+  assert.equal(await limited.locator('#next-btn').isDisabled(), true);
+  assert.equal(await limited.locator('#story-link').getAttribute('href'), null);
+  await limited.locator('#previous-btn').click();
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-bayern-only/u,
+  );
+  await limited.locator('#previous-btn').click();
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-regional-only/u,
+  );
+  const supplyRequests = await worker.evaluate(
+    () => globalThis.__mewnichFeedRequests,
+  );
+  assert.ok(
+    supplyRequests.every((request) =>
+      /sueddeutsche\.de|abendzeitung-muenchen\.de|tz\.de|merkur\.de|feeds\.br24\.de|ru\.muenchen\.de/u.test(
+        new URL(request.url).hostname,
+      ),
     ),
   );
+  const manifest = await limited.evaluate(() => chrome.runtime.getManifest());
+  assert.ok(
+    manifest.host_permissions.every((host) => !host.includes('goodnews')),
+  );
+  assert.doesNotMatch(
+    manifest.content_security_policy.extension_pages,
+    /goodnews/u,
+  );
+  await limited.close();
   console.log(
-    'News batches passed: 30 distinct stories in three batches, automatic fetch after the last story, shared progress across reloads/concurrent readers, empty/offline states without repeats, single-story batches, refresh after a date change, and legacy-cache migration.',
+    'Regional scope passed: Munich then Bavaria then the empty screen, unread articles retained on refresh, international articles excluded from feeds and legacy caches, and broad feed permissions removed.',
+  );
+
+  // Merely creating a hidden iframe must not consume a story. The first
+  // request belongs to the parent's first visible transition.
+  await worker.evaluate(async () => {
+    globalThis.__mewnichFeedRequests = [];
+    await chrome.storage.local.remove([
+      'goodNewsCache',
+      'goodNewsCursor',
+      'goodNewsHistory',
+    ]);
+  });
+  const visibilityPage = await context.newPage();
+  visibilityPage.on('pageerror', (error) => errors.push(error.message));
+  await visibilityPage.route('**/news-visibility-fixture', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Visibility fixture</title><body></body>',
+    }),
+  );
+  await visibilityPage.goto(`${origin}/news-visibility-fixture`);
+  await visibilityPage.evaluate(
+    (src) =>
+      new Promise((resolve, reject) => {
+        const iframe = document.createElement('iframe');
+        iframe.id = 'unseen-news';
+        iframe.src = src;
+        iframe.hidden = true;
+        const timeout = setTimeout(
+          () => reject(new Error('Hidden card did not become ready.')),
+          5000,
+        );
+        window.addEventListener('message', function onReady(event) {
+          if (
+            event.source !== iframe.contentWindow ||
+            event.data?.type !== 'mewnich-good-news-ready'
+          )
+            return;
+          window.removeEventListener('message', onReady);
+          clearTimeout(timeout);
+          resolve();
+        });
+        document.body.append(iframe);
+      }),
+    `chrome-extension://${extensionId}/good-news.html`,
+  );
+  await visibilityPage.waitForTimeout(150);
+  const beforeVisible = await worker.evaluate(async () => ({
+    requests: globalThis.__mewnichFeedRequests.length,
+    history: (await chrome.storage.local.get('goodNewsHistory'))
+      .goodNewsHistory,
+  }));
+  assert.equal(beforeVisible.requests, 0);
+  assert.equal(beforeVisible.history, undefined);
+  await visibilityPage.evaluate(() => {
+    const iframe = document.querySelector('#unseen-news');
+    iframe.hidden = false;
+    iframe.contentWindow.postMessage(
+      { type: 'mewnich:widget-visibility', visible: true },
+      '*',
+    );
+  });
+  const visibleFrame = visibilityPage.frameLocator('#unseen-news');
+  await visibleFrame.locator('#story-link[href]').waitFor();
+  await visibleFrame.locator('.scene:not([aria-busy])').waitFor();
+  assert.match(
+    await visibleFrame.locator('#story-link').getAttribute('href'),
+    /test-regional-only/u,
+  );
+  assert.equal(
+    await worker.evaluate(
+      async () =>
+        (await chrome.storage.local.get('goodNewsHistory')).goodNewsHistory
+          .length,
+    ),
+    2,
+  );
+  await visibilityPage.close();
+  console.log(
+    'First-story checks passed: legacy unread caches survive migration, and hidden cards make no feed request or history entry before becoming visible.',
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);

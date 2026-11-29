@@ -78,6 +78,7 @@ export default defineConfig({
       'https://www.tz.de/*',
       'https://www.merkur.de/*',
       'https://feeds.br24.de/*',
+      'https://ru.muenchen.de/*',
     ],
     web_accessible_resources: [
       {
@@ -86,7 +87,7 @@ export default defineConfig({
       },
     ],
     content_security_policy: {
-      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self' https://rss.sueddeutsche.de https://www.abendzeitung-muenchen.de https://www.tz.de https://www.merkur.de https://feeds.br24.de" : ''}`,
+      extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'${command === 'build' ? "; connect-src 'self' https://rss.sueddeutsche.de https://www.abendzeitung-muenchen.de https://www.tz.de https://www.merkur.de https://feeds.br24.de https://ru.muenchen.de" : ''}`,
     },
     action: {
       default_title: 'Mewnich',

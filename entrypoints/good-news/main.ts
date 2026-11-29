@@ -14,6 +14,7 @@ const summaryEl =
 const readMoreEl =
   document.querySelector<HTMLAnchorElement>('#read-more-link')!;
 const nextBtn = document.querySelector<HTMLButtonElement>('#next-btn')!;
+const previousBtn = document.querySelector<HTMLButtonElement>('#previous-btn')!;
 const refreshBtn = document.querySelector<HTMLButtonElement>('#refresh-btn')!;
 const scene = document.querySelector<HTMLElement>('.scene')!;
 const copy = document.querySelector<HTMLElement>('.copy')!;
@@ -27,10 +28,16 @@ let revealing = false;
 let widgetVisible = window.parent === window;
 let wasVisible = widgetVisible && !document.hidden;
 let storyWasShown = false;
-let stories: GoodNewsStory[] = [];
-let currentIndex = 0;
-let stale = false;
+const visits: { story: GoodNewsStory; stale: boolean }[] = [];
+let visitIndex = -1;
+let emptyState: GoodNewsPayload | undefined;
 let loading = false;
+
+function syncNavigation() {
+  previousBtn.disabled =
+    loading || (emptyState ? !visits.length : visitIndex <= 0);
+  nextBtn.disabled = loading || !!emptyState || visitIndex < 0;
+}
 
 function finishStory() {
   window.clearTimeout(revealTimer);
@@ -99,12 +106,17 @@ reducedMotion.addEventListener('change', () => {
 function syncVisibility(advanceOnReturn = false) {
   const visible = widgetVisible && !document.hidden;
   const advance =
-    advanceOnReturn && widgetVisible && storyWasShown && stories.length > 0;
+    advanceOnReturn &&
+    visible &&
+    storyWasShown &&
+    !emptyState &&
+    visitIndex >= 0;
   if (visible === wasVisible && !advance) return;
   wasVisible = visible;
-  if (advance) nextStory();
+  if (visible && visitIndex < 0 && !emptyState) void loadGoodNews(false);
+  else if (advance) nextStory();
   else {
-    if (visible && stories.length) storyWasShown = true;
+    if (visible && !emptyState && visitIndex >= 0) storyWasShown = true;
     revealNextWord();
   }
 }
@@ -126,42 +138,47 @@ window.addEventListener('message', (event) => {
 });
 
 function renderCurrentStory() {
-  const story = stories[currentIndex];
-  if (!story) return;
+  const visit = visits[visitIndex];
+  if (!visit) return;
+  const { story, stale } = visit;
+  emptyState = undefined;
+  copy.lang = story.language ?? '';
 
-  sourceEl.textContent = `${stale ? 'Cached · ' : ''}${story.source} · ${currentIndex + 1}/${stories.length}`;
+  sourceEl.textContent = `${stale ? 'Cached · ' : ''}${story.source}`;
   revealStory(story.title, formatSummarySentences(story.summary, 1, 140));
   linkEl.href = story.url;
   readMoreEl.href = story.url;
+  readMoreEl.hidden = false;
   storyWasShown = widgetVisible && !document.hidden;
-  nextBtn.disabled = false;
+  syncNavigation();
 }
 
 function applyPayload(payload: GoodNewsPayload) {
-  stories = payload.stories;
-  stale = payload.stale === true;
-  currentIndex =
-    typeof payload.startIndex === 'number' &&
-    payload.startIndex >= 0 &&
-    payload.startIndex < stories.length
-      ? payload.startIndex
-      : 0;
+  const story = payload.stories[payload.startIndex ?? 0];
   storyWasShown = false;
-  linkEl.removeAttribute('href');
-  readMoreEl.hidden = !stories.length;
-  if (!stories.length) {
+  if (!story) {
+    emptyState = payload;
+    linkEl.removeAttribute('href');
+    readMoreEl.removeAttribute('href');
+    readMoreEl.hidden = true;
     sourceEl.textContent = 'Good news with Homer';
     revealStory(
       payload.unavailable
         ? 'Fresh stories are unavailable right now.'
-        : 'You’re all caught up.',
+        : 'No more suitable stories right now.',
       payload.unavailable
         ? 'Check your connection and try refreshing.'
-        : 'No new stories right now. Try refreshing later.',
+        : 'Try refreshing later for more good news.',
     );
-    nextBtn.disabled = true;
+    syncNavigation();
     return;
   }
+  // Keep a small local navigation trail across batches. Going back or forward
+  // in this trail neither consumes another story nor requests the feeds.
+  visits.splice(visitIndex + 1);
+  visits.push({ story, stale: payload.stale === true });
+  if (visits.length > 100) visits.shift();
+  visitIndex = visits.length - 1;
   renderCurrentStory();
 }
 
@@ -169,7 +186,7 @@ async function loadGoodNews(forceRefresh = false) {
   if (loading) return;
   loading = true;
   refreshBtn.disabled = true;
-  nextBtn.disabled = true;
+  syncNavigation();
   scene.setAttribute('aria-busy', 'true');
 
   try {
@@ -187,7 +204,7 @@ async function loadGoodNews(forceRefresh = false) {
   } finally {
     loading = false;
     refreshBtn.disabled = false;
-    nextBtn.disabled = !stories.length;
+    syncNavigation();
     scene.removeAttribute('aria-busy');
   }
 
@@ -200,13 +217,26 @@ async function loadGoodNews(forceRefresh = false) {
 }
 
 function nextStory() {
-  if (stories.length) void loadGoodNews(false);
+  if (loading || emptyState || visitIndex < 0) return;
+  if (visitIndex + 1 < visits.length) {
+    visitIndex++;
+    renderCurrentStory();
+  } else void loadGoodNews(false);
 }
 nextBtn.addEventListener('click', nextStory);
+previousBtn.addEventListener('click', () => {
+  if (loading || !visits.length) return;
+  if (emptyState) visitIndex = visits.length - 1;
+  else if (visitIndex > 0) visitIndex--;
+  else return;
+  renderCurrentStory();
+});
 
 refreshBtn.addEventListener('click', () => {
   void loadGoodNews(true);
 });
 
-void loadGoodNews(false);
+// Embedded cards wait for the parent to confirm they are actually visible.
+// Loading hidden/background cards must not consume the shared story history.
+if (wasVisible) void loadGoodNews(false);
 window.parent?.postMessage({ type: 'mewnich-good-news-ready' }, '*');

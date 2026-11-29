@@ -77,6 +77,7 @@ button:disabled {
   overflow-y: auto;
   scrollbar-width: thin;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .caption-link {
   display: block;
@@ -210,8 +211,13 @@ footer {
   color: #526357;
   font-size: 12px;
 }
-#next-btn {
+.story-navigation {
+  display: flex;
+  gap: 2px;
   flex-shrink: 0;
+}
+.story-navigation button {
+  padding-inline: 5px;
 }
 @media (max-width: 380px) {
   .scene {
@@ -226,6 +232,21 @@ footer {
   }
   .caption-link {
     font-size: 17px;
+  }
+  footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+  .story-navigation {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 330px) {
+  .character {
+    width: 52px;
+    height: 108px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
