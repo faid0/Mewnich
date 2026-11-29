@@ -1,10 +1,18 @@
 import { browser } from 'wxt/browser';
 import {
   formatSummarySentences,
+  goodNewsArticleKeys,
+  isDailyCacheFresh,
   isGoodNewsPayload,
+  selectGoodNews,
   type GoodNewsPayload,
   type GoodNewsStory,
 } from '../../utils/good-news';
+import {
+  goodNewsCache,
+  goodNewsCursor,
+  goodNewsHistory,
+} from '../../utils/settings';
 import './style.css';
 
 const sourceEl = document.querySelector<HTMLSpanElement>('#story-source')!;
@@ -32,11 +40,43 @@ const visits: { story: GoodNewsStory; stale: boolean }[] = [];
 let visitIndex = -1;
 let emptyState: GoodNewsPayload | undefined;
 let loading = false;
+let historyRestored = false;
 
 function syncNavigation() {
   previousBtn.disabled =
     loading || (emptyState ? !visits.length : visitIndex <= 0);
-  nextBtn.disabled = loading || !!emptyState || visitIndex < 0;
+  nextBtn.disabled = loading || (!emptyState && visitIndex < 0);
+  const nextLabel = emptyState
+    ? emptyState.unavailable
+      ? 'Try again ↻'
+      : 'Start again ↻'
+    : 'Next →';
+  nextBtn.textContent = nextLabel;
+  nextBtn.title = nextLabel;
+  nextBtn.setAttribute('aria-label', nextLabel);
+}
+
+async function restoreReadingTrail() {
+  if (historyRestored) return;
+  historyRestored = true;
+  const [cached, cursor, history] = await Promise.all([
+    goodNewsCache.getValue(),
+    goodNewsCursor.getValue(),
+    goodNewsHistory.getValue(),
+  ]);
+  if (!isGoodNewsPayload(cached)) return;
+  const seen = new Set(Array.isArray(history) ? history : []);
+  const eligible = new Set(
+    selectGoodNews(cached.stories).stories.map((story) => story.url),
+  );
+  for (const [index, story] of cached.stories.entries()) {
+    const wasRead = seen.size
+      ? goodNewsArticleKeys(story).some((key) => seen.has(key))
+      : index < cursor;
+    if (wasRead && eligible.has(story.url))
+      visits.push({ story, stale: !isDailyCacheFresh(cached) });
+  }
+  visitIndex = visits.length - 1;
 }
 
 function finishStory() {
@@ -168,7 +208,7 @@ function applyPayload(payload: GoodNewsPayload) {
         : 'No more suitable stories right now.',
       payload.unavailable
         ? 'Check your connection and try refreshing.'
-        : 'Try refreshing later for more good news.',
+        : 'Use Previous to revisit stories, or Start again for a new reading round.',
     );
     syncNavigation();
     return;
@@ -190,6 +230,7 @@ async function loadGoodNews(forceRefresh = false) {
   scene.setAttribute('aria-busy', 'true');
 
   try {
+    await restoreReadingTrail();
     const response: unknown = await browser.runtime.sendMessage({
       type: 'mewnich:get-good-news',
       forceRefresh,
@@ -217,7 +258,12 @@ async function loadGoodNews(forceRefresh = false) {
 }
 
 function nextStory() {
-  if (loading || emptyState || visitIndex < 0) return;
+  if (loading) return;
+  if (emptyState) {
+    void loadGoodNews(true);
+    return;
+  }
+  if (visitIndex < 0) return;
   if (visitIndex + 1 < visits.length) {
     visitIndex++;
     renderCurrentStory();

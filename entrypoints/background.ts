@@ -75,7 +75,7 @@ export default defineBackground(() => {
       Number.isInteger(savedCursor) && savedCursor >= 0 ? savedCursor : 0;
     // Migrate only the portion known to have been consumed. Retiring an
     // entire old batch would silently mark its unread stories as read.
-    const history =
+    let history =
       !storedHistory.length && cached
         ? rememberGoodNews([], cached.stories.slice(0, cursor))
         : storedHistory;
@@ -171,12 +171,26 @@ export default defineBackground(() => {
       }
       if (!selected.stories.length && cached && nextCached >= 0)
         return serve({ ...cached, stale: true }, nextCached);
+      // An explicit refresh can start a new reading round once the current
+      // supply is exhausted. Ordinary navigation still never repeats stories.
+      let replayingCache = false;
+      if (forceRefresh && !selected.stories.length) {
+        selected = selectGoodNews(candidates, GOOD_NEWS_BATCH_SIZE);
+        if (!selected.stories.length && cached) {
+          selected = selectGoodNews(cached.stories, GOOD_NEWS_BATCH_SIZE);
+          replayingCache = selected.stories.length > 0;
+        }
+        if (selected.stories.length) history = [];
+      }
       const payload: GoodNewsPayload = {
         ...selected,
         fetchedAt: Date.now(),
         dayKey: getLocalDayKey(),
         selectionVersion: GOOD_NEWS_SELECTION_VERSION,
-        ...(!feedAvailable ? { unavailable: true } : {}),
+        ...(replayingCache ? { stale: true } : {}),
+        ...(!feedAvailable && !selected.stories.length
+          ? { unavailable: true }
+          : {}),
       };
       if (payload.stories.length) {
         await goodNewsCursor.setValue(0);

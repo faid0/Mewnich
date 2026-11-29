@@ -1366,7 +1366,7 @@ try {
     if (index === 2)
       assert.equal(
         await standalone.locator('#previous-btn').isDisabled(),
-        true,
+        false,
       );
   }
   assert.equal(await feedRequests(), 12);
@@ -1443,7 +1443,11 @@ try {
     .locator('#story-link')
     .filter({ hasText: 'No more suitable stories' })
     .waitFor();
-  assert.equal(await standalone.locator('#next-btn').isDisabled(), true);
+  assert.equal(await standalone.locator('#next-btn').isDisabled(), false);
+  assert.equal(
+    await standalone.locator('#next-btn').textContent(),
+    'Start again ↻',
+  );
   assert.equal(
     await standalone.locator('#story-link').getAttribute('href'),
     null,
@@ -1457,6 +1461,14 @@ try {
     .filter({ hasText: 'No more suitable stories' })
     .waitFor();
   await standalone.reload();
+  await standalone
+    .locator('#story-link')
+    .filter({ hasText: 'No more suitable stories' })
+    .waitFor();
+  assert.equal(await standalone.locator('#previous-btn').isDisabled(), false);
+  await standalone.locator('#previous-btn').click();
+  assert.ok(await standalone.locator('#story-link').getAttribute('href'));
+  await standalone.locator('#next-btn').click();
   await standalone
     .locator('#story-link')
     .filter({ hasText: 'No more suitable stories' })
@@ -1489,10 +1501,21 @@ try {
   });
   await standalone.locator('#refresh-btn').click();
   await standalone
+    .locator('#story-source')
+    .filter({ hasText: 'Cached' })
+    .waitFor();
+  assert.ok(await standalone.locator('#story-link').getAttribute('href'));
+  await worker.evaluate(() => chrome.storage.local.remove('goodNewsCache'));
+  await standalone.locator('#refresh-btn').click();
+  await standalone
     .locator('#story-link')
     .filter({ hasText: 'unavailable' })
     .waitFor();
-  assert.equal(await standalone.locator('#next-btn').isDisabled(), true);
+  assert.equal(await standalone.locator('#next-btn').isDisabled(), false);
+  assert.equal(
+    await standalone.locator('#next-btn').textContent(),
+    'Try again ↻',
+  );
   assert.equal(
     await standalone.locator('#story-link').getAttribute('href'),
     null,
@@ -1639,14 +1662,44 @@ try {
     .locator('#story-link')
     .filter({ hasText: 'No more suitable stories' })
     .waitFor();
-  assert.equal(await limited.locator('#next-btn').isDisabled(), true);
+  assert.equal(await limited.locator('#next-btn').isDisabled(), false);
   assert.equal(await limited.locator('#story-link').getAttribute('href'), null);
+  // Reopening an exhausted card restores Previous from the persisted cache.
+  await limited.reload();
+  await limited
+    .locator('#story-link')
+    .filter({ hasText: 'No more suitable stories' })
+    .waitFor();
+  assert.equal(await limited.locator('#previous-btn').isDisabled(), false);
   await limited.locator('#previous-btn').click();
   assert.match(
     await limited.locator('#story-link').getAttribute('href'),
     /test-bayern-only/u,
   );
-  await limited.locator('#previous-btn').click();
+  // Refresh after exhausting the supply starts a new round; unread stories
+  // above still took priority over repeats, and Next alone stayed exhausted.
+  await limited.locator('#refresh-btn').click();
+  await limited.locator('.scene:not([aria-busy])').waitFor();
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-regional-only/u,
+  );
+  const restartedHistory = await worker.evaluate(
+    async () =>
+      (await chrome.storage.local.get('goodNewsHistory')).goodNewsHistory,
+  );
+  assert.equal(restartedHistory.length, 2);
+  await limited.locator('#next-btn').click();
+  await waitForNewStory(limited, firstPool.stories[0].url);
+  assert.match(
+    await limited.locator('#story-link').getAttribute('href'),
+    /test-bayern-only/u,
+  );
+  await limited.locator('#next-btn').click();
+  await limited
+    .getByRole('button', { name: 'Start again ↻', exact: true })
+    .click();
+  await limited.locator('.scene:not([aria-busy])').waitFor();
   assert.match(
     await limited.locator('#story-link').getAttribute('href'),
     /test-regional-only/u,
